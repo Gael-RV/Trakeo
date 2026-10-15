@@ -1,0 +1,1 @@
+python -c "from app.db.base import Base; import app.models; print('\n'.join(sorted(Base.metadata.tables.keys())))"
