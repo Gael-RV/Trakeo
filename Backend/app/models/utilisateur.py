@@ -60,3 +60,7 @@ class Utilisateur(Base):
         ForeignKey("equipes.id", ondelete="SET NULL"),
         nullable=True
     )
+    photo_profil: Mapped[str | None] = mapped_column(
+    Text,
+    nullable=True
+    ) 
