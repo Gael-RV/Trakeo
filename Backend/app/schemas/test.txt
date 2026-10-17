@@ -1,0 +1,1 @@
+python -c "import app.schemas.role, app.schemas.equipe, app.schemas.utilisateur, app.schemas.workflow, app.schemas.etape, app.schemas.categorie, app.schemas.demande, app.schemas.historique_statut, app.schemas.piece_jointe, app.schemas.validation, app.schemas.notification, app.schemas.evenement_webhook; print('Tous les schemas Pydantic sont importes correctement.')"
