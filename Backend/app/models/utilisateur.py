@@ -31,10 +31,12 @@ class Utilisateur(Base):
         nullable=False
     )
 
-    mot_de_passe_hash: Mapped[str] = mapped_column(
+    
+    mot_de_passe_hash: Mapped[str | None] = mapped_column(
         Text,
-        nullable=False
+        nullable=True,
     )
+
 
     actif: Mapped[bool] = mapped_column(
         Boolean,

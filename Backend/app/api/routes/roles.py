@@ -8,6 +8,10 @@ from app.db.session import get_db
 from app.models.role import Role
 from app.schemas.role import RoleCreate, RoleRead, RoleUpdate
 from app.models.utilisateur import Utilisateur
+from app.api.routes.dependencies import (
+    get_administrateur,
+    get_utilisateur_connecte,
+)
 
 
 router = APIRouter(
@@ -20,7 +24,10 @@ router = APIRouter(
     "/",
     response_model=list[RoleRead],
 )
-def lister_roles(db: Session = Depends(get_db)):
+def lister_roles(
+    db: Session = Depends(get_db),
+    utilisateur_connecte: Utilisateur = Depends(get_utilisateur_connecte),
+):
     requete = select(Role).order_by(Role.id)
     roles = db.scalars(requete).all()
 
@@ -34,6 +41,7 @@ def lister_roles(db: Session = Depends(get_db)):
 def obtenir_role(
     role_id: int,
     db: Session = Depends(get_db),
+    utilisateur_connecte: Utilisateur = Depends(get_utilisateur_connecte),
 ):
     role = db.get(Role, role_id)
 
@@ -45,7 +53,7 @@ def obtenir_role(
 
     return role
 
- 
+
 @router.post(
     "/",
     response_model=RoleRead,
@@ -54,6 +62,7 @@ def obtenir_role(
 def creer_role(
     donnees: RoleCreate,
     db: Session = Depends(get_db),
+    administrateur: Utilisateur = Depends(get_administrateur),
 ):
     role = Role(
         nom=donnees.nom,
@@ -76,8 +85,6 @@ def creer_role(
     return role
 
 
-
-
 @router.patch(
     "/{role_id}",
     response_model=RoleRead,
@@ -86,6 +93,7 @@ def modifier_role(
     role_id: int,
     donnees: RoleUpdate,
     db: Session = Depends(get_db),
+    administrateur: Utilisateur = Depends(get_administrateur),
 ):
     role = db.get(Role, role_id)
 
@@ -94,6 +102,11 @@ def modifier_role(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Rôle introuvable.",
         )
+    if role.nom == "Administrateur" and "nom" in donnees.model_dump( exclude_unset=True):
+     raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="Le nom du rôle Administrateur ne peut pas être modifié.",
+    )
 
     modifications = donnees.model_dump(exclude_unset=True)
 
@@ -113,10 +126,14 @@ def modifier_role(
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Impossible de modifier le rôle : une contrainte de la base de données est violée.",
+            detail=(
+                "Impossible de modifier le rôle : une contrainte "
+                "de la base de données est violée."
+            ),
         )
 
     return role
+
 
 @router.delete(
     "/{role_id}",
@@ -125,6 +142,7 @@ def modifier_role(
 def supprimer_role(
     role_id: int,
     db: Session = Depends(get_db),
+    administrateur: Utilisateur = Depends(get_administrateur),
 ):
     role = db.get(Role, role_id)
 
@@ -133,7 +151,11 @@ def supprimer_role(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Rôle introuvable.",
         )
-
+    if role.nom == "Administrateur":
+      raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="Le rôle Administrateur ne peut pas être supprimé.",
+    )
     utilisateur_associe = db.scalar(
         select(Utilisateur.id)
         .where(Utilisateur.role_id == role_id)
@@ -162,4 +184,3 @@ def supprimer_role(
                 "il est encore utilisé par une autre donnée."
             ),
         )
-

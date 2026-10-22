@@ -5,14 +5,13 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class UtilisateurCreate(BaseModel):
-    """Données nécessaires à la création d'un utilisateur."""
+    """Données nécessaires pour créer un compte en attente."""
 
     nom: str = Field(min_length=1, max_length=100)
     prenom: str = Field(min_length=1, max_length=100)
     email: EmailStr
-    mot_de_passe: str = Field(min_length=8)
-    role_id: int
-    equipe_id: int | None = None
+    role_id: int = Field(gt=0)
+    equipe_id: int | None = Field(default=None, gt=0)
 
 
 class UtilisateurRead(BaseModel):
@@ -31,14 +30,23 @@ class UtilisateurRead(BaseModel):
     photo_profil: str | None = None
 
 
+
 class UtilisateurUpdate(BaseModel):
     """Données modifiables d'un utilisateur."""
 
     model_config = ConfigDict(extra="forbid")
 
-    nom: str | None = Field(default=None, min_length=1, max_length=100)
-    prenom: str | None = Field(default=None, min_length=1, max_length=100)
+    nom: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+    )
+    prenom: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+    )
     email: EmailStr | None = None
-    role_id: int | None = None
-    equipe_id: int | None = None
-    actif: bool | None = None
+    role_id: int | None = Field(default=None, gt=0)
+    equipe_id: int | None = Field(default=None, gt=0)
+
