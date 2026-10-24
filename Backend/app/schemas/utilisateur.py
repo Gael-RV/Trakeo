@@ -12,6 +12,7 @@ class UtilisateurCreate(BaseModel):
     email: EmailStr
     role_id: int = Field(gt=0)
     equipe_id: int | None = Field(default=None, gt=0)
+    photo_profil: str | None = None
 
 
 class UtilisateurRead(BaseModel):
