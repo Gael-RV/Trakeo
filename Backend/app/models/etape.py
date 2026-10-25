@@ -55,3 +55,9 @@ class Etape(Base):
         ForeignKey("workflows.id", ondelete="CASCADE"),
         nullable=False,
     )
+
+    responsable_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("utilisateurs.id", ondelete="SET NULL"),
+        nullable=True,
+    )
