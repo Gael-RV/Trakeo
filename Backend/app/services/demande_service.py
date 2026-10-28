@@ -1,6 +1,6 @@
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select,func
 from sqlalchemy.orm import Session
 
 from app.models.categorie import Categorie
@@ -412,6 +412,137 @@ def demarrer_traitement_demande(
         nouveau_statut=demande.statut,
         demande_id=demande.id,
         commentaire="Démarrage du traitement par le responsable de l'étape.",
+    )
+
+    try:
+        db.add(historique)
+        db.commit()
+        db.refresh(demande)
+    except Exception:
+        db.rollback()
+        raise
+
+    return demande
+
+
+
+
+def terminer_etape_demande(
+    db: Session,
+    demande_id: int,
+    utilisateur_id: int,
+) -> Demande:
+    """Termine l'étape courante et passe à la suivante ou clôture la demande."""
+
+    # 1. Vérifier la demande
+    demande = db.get(Demande, demande_id)
+
+    if demande is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Demande introuvable.",
+        )
+
+    if demande.statut != StatutDemande.EN_COURS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Seule une demande en cours de traitement peut avancer.",
+        )
+
+    # 2. Vérifier l'étape courante
+    if demande.etape_courante_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cette demande ne possède aucune étape courante.",
+        )
+
+    etape = db.get(Etape, demande.etape_courante_id)
+
+    if etape is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Étape courante introuvable.",
+        )
+
+    # 3. Exiger un responsable assigné
+    if etape.responsable_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cette étape n'a aucun responsable. Contactez l'administrateur.",
+        )
+
+    if etape.responsable_id != utilisateur_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Seul le responsable assigné à cette étape peut la terminer.",
+        )
+
+    responsable = db.get(Utilisateur, utilisateur_id)
+
+    if responsable is None or not responsable.actif:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Le responsable est introuvable ou désactivé.",
+        )
+
+    # 4. Rechercher l'étape suivante dans le même workflow
+    etape_suivante = db.scalar(
+        select(Etape)
+        .where(
+            Etape.workflow_id == etape.workflow_id,
+            Etape.ordre > etape.ordre,
+        )
+        .order_by(Etape.ordre.asc())
+        .limit(1)
+    )
+
+    # 5. Avancer ou clôturer la demande
+    ancien_statut = demande.statut
+
+    if etape_suivante is not None:
+        if etape_suivante.responsable_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "L'étape suivante n'a aucun responsable. "
+                    "Contactez l'administrateur avant de terminer cette étape."
+                ),
+            )
+
+        # Vérifier que le responsable suivant existe et que son compte est actif
+        responsable_suivant = db.get(
+            Utilisateur,
+            etape_suivante.responsable_id,
+        )
+
+        if responsable_suivant is None or not responsable_suivant.actif:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Le responsable de l'étape suivante est introuvable "
+                    "ou désactivé. Contactez l'administrateur."
+                ),
+            )
+
+        demande.etape_courante_id = etape_suivante.id
+        commentaire = (
+            f"Étape « {etape.nom} » terminée. "
+            f"Passage à l'étape « {etape_suivante.nom} »."
+        )
+    else:
+        demande.statut = StatutDemande.CLOTUREE
+        demande.date_cloture = db.scalar(
+            select(func.current_timestamp())
+        )
+        commentaire = (
+            f"Dernière étape « {etape.nom} » terminée. Demande clôturée."
+        )
+
+    historique = HistoriqueStatut(
+        ancien_statut=ancien_statut,
+        nouveau_statut=demande.statut,
+        demande_id=demande.id,
+        commentaire=commentaire,
     )
 
     try:

@@ -9,6 +9,7 @@ from app.schemas.etape import EtapeCreate,EtapeUpdate
 from app.models.utilisateur import Utilisateur
 
 
+
 def creer_etape(db: Session, donnees: EtapeCreate) -> Etape:
     """Crée une étape dans un workflow existant."""
 
@@ -19,22 +20,24 @@ def creer_etape(db: Session, donnees: EtapeCreate) -> Etape:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Workflow introuvable.",
         )
+
+    # Le responsable est facultatif.
     if donnees.responsable_id is not None:
         responsable = db.get(Utilisateur, donnees.responsable_id)
 
-    if responsable is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Utilisateur responsable introuvable.",
-        )
+        if responsable is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Utilisateur responsable introuvable.",
+            )
 
-    if not responsable.actif:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Impossible d'attribuer une étape à un utilisateur désactivé.",
-        )
+        if not responsable.actif:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Impossible d'attribuer une étape à un utilisateur désactivé.",
+            )
+
     nouvelle_etape = Etape(**donnees.model_dump())
-
     db.add(nouvelle_etape)
 
     try:
@@ -45,6 +48,7 @@ def creer_etape(db: Session, donnees: EtapeCreate) -> Etape:
         raise
 
     return nouvelle_etape
+
 
 
 def lister_etapes(db: Session, workflow_id: int) -> list[Etape]:
@@ -81,6 +85,7 @@ def obtenir_etape(db: Session, etape_id: int) -> Etape:
     return etape
 
 
+
 def modifier_etape(
     db: Session,
     etape_id: int,
@@ -89,25 +94,27 @@ def modifier_etape(
     """Modifie les informations d'une étape existante."""
 
     etape = obtenir_etape(db, etape_id)
-
     modifications = donnees.model_dump(exclude_unset=True)
+
+    # Vérifier le responsable uniquement si ce champ est modifié.
     if "responsable_id" in modifications:
-       responsable_id = modifications["responsable_id"]
+        responsable_id = modifications["responsable_id"]
 
-    if responsable_id is not None:
-        responsable = db.get(Utilisateur, responsable_id)
+        # None permet de retirer le responsable.
+        if responsable_id is not None:
+            responsable = db.get(Utilisateur, responsable_id)
 
-        if responsable is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Utilisateur responsable introuvable.",
-            )
+            if responsable is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Utilisateur responsable introuvable.",
+                )
 
-        if not responsable.actif:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Impossible d'attribuer une étape à un utilisateur désactivé.",
-            )
+            if not responsable.actif:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Impossible d'attribuer une étape à un utilisateur désactivé.",
+                )
 
     for champ, valeur in modifications.items():
         setattr(etape, champ, valeur)
@@ -120,6 +127,7 @@ def modifier_etape(
         raise
 
     return etape
+
 
 
 def supprimer_etape(db: Session, etape_id: int) -> None:

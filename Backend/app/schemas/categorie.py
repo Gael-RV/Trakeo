@@ -1,5 +1,5 @@
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class CategorieCreate(BaseModel):
@@ -10,6 +10,16 @@ class CategorieCreate(BaseModel):
     delai_relance_heures: int | None = Field(default=None, gt=0)
     delai_escalade_heures: int | None = Field(default=None, gt=0)
     workflow_id: int | None = Field(default=None, gt=0)
+
+    @field_validator("nom")
+    @classmethod
+    def valider_nom(cls, valeur: str) -> str:
+        valeur = valeur.strip()
+
+        if not valeur:
+            raise ValueError("Le nom de la catégorie ne peut pas être vide.")
+
+        return valeur
 
 
 class CategorieRead(BaseModel):
@@ -37,3 +47,24 @@ class CategorieUpdate(BaseModel):
     delai_escalade_heures: int | None = Field(default=None, gt=0)
     actif: bool | None = None
     workflow_id: int | None = Field(default=None, gt=0)
+
+    @field_validator("nom")
+    @classmethod
+    def valider_nom(cls, valeur: str | None) -> str | None:
+        if valeur is None:
+            return None
+
+        valeur = valeur.strip()
+
+        if not valeur:
+            raise ValueError("Le nom de la catégorie ne peut pas être vide.")
+
+        return valeur
+
+    @field_validator("actif")
+    @classmethod
+    def valider_actif(cls, valeur: bool | None) -> bool | None:
+        if valeur is None:
+            raise ValueError("Le champ actif ne peut pas être null.")
+
+        return valeur

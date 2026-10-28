@@ -15,6 +15,7 @@ from app.services.demande_service import (
     annuler_demande_utilisateur,
     modifier_priorite_demande,
     changer_statut_demande,
+    terminer_etape_demande,
 )
 
 from app.models.demande import StatutDemande
@@ -188,7 +189,10 @@ def refuser_demande(
     )
 
 
-@router.patch("/{demande_id}/demarrer")
+@router.patch(
+    "/{demande_id}/demarrer",
+    response_model=DemandeRead,
+)
 def demarrer_traitement(
     demande_id: int,
     db: Session = Depends(get_db),
@@ -196,6 +200,23 @@ def demarrer_traitement(
 ):
     """Démarre le traitement d'une demande approuvée."""
     return demarrer_traitement_demande(
+        db=db,
+        demande_id=demande_id,
+        utilisateur_id=utilisateur.id,
+    )
+
+
+@router.patch(
+    "/{demande_id}/terminer-etape",
+    response_model=DemandeRead,
+)
+def terminer_etape(
+    demande_id: int,
+    db: Session = Depends(get_db),
+    utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
+):
+    """Termine l'étape courante d'une demande."""
+    return terminer_etape_demande(
         db=db,
         demande_id=demande_id,
         utilisateur_id=utilisateur.id,
