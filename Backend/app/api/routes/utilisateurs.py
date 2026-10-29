@@ -112,6 +112,7 @@ def creer_utilisateur(
         actif=False,
         role_id=donnees.role_id,
         equipe_id=donnees.equipe_id,
+        photo_profil=donnees.photo_profil,
     )
 
     try:
