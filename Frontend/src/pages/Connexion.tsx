@@ -23,7 +23,7 @@ function Logo() {
     <img
     src={logo}
     alt="Logo Trakeo"
-    className="w-12 h-12 object-contain"
+    className="w-17 h-17 object-contain"
   />
   );
 }
@@ -91,21 +91,21 @@ export default function Connexion() {
       {/* Colonne du formulaire */}
       <div className="flex flex-col bg-mineral px-6 py-8 sm:px-12 lg:px-16 lg:py-10">
         <header className="flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2.5 text-xl font-bold tracking-tight">
+          <Link to="/" className="flex items-center gap-1 text-2xl font-bold tracking-tight">
             <Logo />
             Trakeo
           </Link>
           <Link
             to="/"
-            className="rounded-full bg-electric px-5 py-2.5 text-md font-semibold text-white shadow-[0_8px_20px_-10px_rgba(32,41,56,0.6)] transition-colors hover:bg-electric"
+            className="rounded-full bg-electric px-6 py-2 text-sm font-semibold text-white shadow-[0_8px_20px_-10px_rgba(32,41,56,0.6)] transition-colors hover:opacity-80"
           >
-            ← Retour 
+            ←   Retour 
           </Link>
         </header>
 
         <main className="flex flex-1 items-center justify-center py-12">
           <div className="entree w-full max-w-md">
-            <h1 className="text-4xl font-semibold tracking-[-0.02em]">Connexion</h1>
+            <h1 className="text-5xl font-semibold tracking-[-0.02em]">Connexion</h1>
             <p className="mt-3 text-base text-muted">Accédez à votre espace Trakeo.</p>
 
             <form onSubmit={soumettre} noValidate className="mt-10 space-y-5">
@@ -119,7 +119,7 @@ export default function Connexion() {
               )}
 
               <div>
-                <label htmlFor="email" className="mb-2 block text-sm font-semibold">
+                <label htmlFor="email" className="mb-2 block text-md font-semibold">
                   Adresse e-mail
                 </label>
                 <input
@@ -144,7 +144,7 @@ export default function Connexion() {
 
               <div>
                 <div className="mb-2 flex items-center justify-between gap-3">
-                  <label htmlFor="mot-de-passe" className="text-sm font-semibold">
+                  <label htmlFor="mot-de-passe" className="text-md font-semibold">
                     Mot de passe
                   </label>
                   <Link
@@ -185,7 +185,7 @@ export default function Connexion() {
               <button
                 type="submit"
                 disabled={envoi}
-                className="w-full rounded-full bg-electric px-8 py-4 text-base font-semibold text-white shadow-[0_10px_30px_-12px_rgba(66,99,235,0.7)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-full bg-electric px-8 py-4 text-base font-semibold text-white shadow-[0_10px_30px_-12px_rgba(66,99,235,0.7)] transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {envoi ? "Connexion…" : "Se connecter"}
               </button>
@@ -278,7 +278,7 @@ export default function Connexion() {
             </div>
           </div>
 
-          <h2 className="max-w-md text-balance text-3xl font-semibold leading-[1.15] tracking-[-0.02em] xl:text-4xl ml-25">
+          <h2 className="max-w-md text-balance text-3xl font-semibold leading-[1.15] tracking-[-0.02em] xl:text-4xl ml-25 italic">
             Chaque demande, de la soumission à la{" "}
             <em className="text-electric">décision</em>.
           </h2>

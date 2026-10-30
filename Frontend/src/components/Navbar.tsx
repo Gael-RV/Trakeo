@@ -13,7 +13,7 @@ function LogoMark() {
     <img
     src={logo}
     alt="Logo Trakeo"
-    className="w-12 h-12 object-contain"
+    className="w-17 h-17 object-contain"
   />
     
   );
@@ -29,7 +29,7 @@ export default function Navbar() {
         className="mx-auto flex max-w-6xl items-center justify-between rounded-full border border-white/80 bg-white/70 py-3 pl-7 pr-3 shadow-[0_8px_30px_rgba(32,41,56,0.08)] backdrop-blur-md"
       >
         {/* Logo */}
-        <a href="#accueil" className="flex items-center gap-3 text-2xl font-bold tracking-tight">
+        <a href="#accueil" className="flex items-center gap-1 text-2xl font-bold tracking-tight">
           <LogoMark />
           Trakeo
         </a>

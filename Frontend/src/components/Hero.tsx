@@ -115,12 +115,12 @@ export default function Hero() {
         Gestion des demandes
       </p>
 
-      <h1 className="mt-7 text-balance text-4xl font-semibold leading-[1.12] tracking-[-0.02em] sm:text-5xl md:text-6xl">
+      <h1 className="mt-7 text-balance text-4xl font-semibold leading-[1.12] tracking-[-0.02em] sm:text-5xl md:text-6xl italic">
         Chaque demande, de la soumission à la{" "}
         <em className="text-electric">décision</em>.
       </h1>
 
-      <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-muted">
+      <p className="mx-auto mt-6 max-w-xl text-md leading-relaxed text-muted">
         Déposez vos demandes, suivez leur avancement et retrouvez la décision
         au même endroit.
       </p>
