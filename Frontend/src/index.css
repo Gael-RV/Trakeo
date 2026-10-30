@@ -2,11 +2,11 @@
 
 @theme {
   --font-sans: "Urbanist", system-ui, sans-serif;
-
+  --color-erreur: #c92a2a;
   --color-mineral: #f1f3f5;
   --color-ink: #202938;
-  --color-electric: #4263eb;
-  --color-pale: #e8edff;
+  --color-electric: #5B5FC7	;
+  --color-pale: #ECECFA;
   --color-muted: #697586;
 }
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import logo from "../assets/logo.png";
 
 const liens = [
   { label: "Accueil", href: "#accueil" },
@@ -8,18 +9,13 @@ const liens = [
 
 function LogoMark() {
   return (
-    <svg width="32" height="32" viewBox="0 0 26 26" fill="none" aria-hidden="true">
-      <path
-        d="M4 20 L12 13 L22 6"
-        stroke="#4263eb"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="4" cy="20" r="2.5" fill="#e8edff" stroke="#4263eb" strokeWidth="1.5" />
-      <circle cx="12" cy="13" r="2.5" fill="#e8edff" stroke="#4263eb" strokeWidth="1.5" />
-      <circle cx="22" cy="6" r="3" fill="#4263eb" />
-    </svg>
+   
+    <img
+    src={logo}
+    alt="Logo Trakeo"
+    className="w-12 h-12 object-contain"
+  />
+    
   );
 }
 
@@ -35,7 +31,7 @@ export default function Navbar() {
         {/* Logo */}
         <a href="#accueil" className="flex items-center gap-3 text-2xl font-bold tracking-tight">
           <LogoMark />
-          trakeo
+          Trakeo
         </a>
 
         {/* Liens (ordinateur et tablette) */}
@@ -44,7 +40,7 @@ export default function Navbar() {
             <li key={lien.href}>
               <a
                 href={lien.href}
-                className="rounded-full px-6 py-3 text-base font-medium text-muted transition-colors hover:bg-pale hover:text-ink"
+                className="rounded-full px-4 py-3 text-base font-medium text-muted transition-colors hover:bg-pale hover:text-ink lg:px-6"
               >
                 {lien.label}
               </a>
@@ -55,7 +51,7 @@ export default function Navbar() {
         {/* Bouton connexion (ordinateur et tablette) */}
         <a
           href="/login"
-          className="hidden rounded-full bg-electric px-7 py-3.5 text-base font-semibold text-white transition-opacity hover:opacity-90 md:inline-flex"
+          className="hidden rounded-full bg-electric px-4 py-3.5 text-base font-semibold text-white transition-opacity hover:opacity-90 md:inline-flex lg:px-8"
         >
           Se connecter ↗
         </a>
