@@ -2,7 +2,10 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import Hero from "./components/Hero";
 import Features from "./components/Features";
+import Guide from "./components/Guide";
 import Connexion from "./pages/Connexion";
+import MotDePasseOublie from "./pages/MotDePasseOublie";
+import ReinitialiserMotDePasse from "./pages/ReinitialiserMotDePasse";
 
 function Accueil() {
   return (
@@ -11,9 +14,7 @@ function Accueil() {
       <main>
         <Hero />
         <Features />
-        <section id="guide" className="grid min-h-screen place-items-center">
-          <p className="text-muted">Guide (à venir)</p>
-        </section>
+        <Guide />
       </main>
     </>
   );
@@ -25,6 +26,8 @@ function App() {
       <Route path="/" element={<Accueil />} />
       <Route path="/login" element={<Connexion />} />
       <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="/mot-de-passe-oublie" element={<MotDePasseOublie />} />
+      <Route path="/reinitialiser-mot-de-passe" element={<ReinitialiserMotDePasse />} />
     </Routes>
   );
 }

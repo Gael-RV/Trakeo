@@ -120,3 +120,63 @@ html {
     inset 0 -1px 0 rgba(255, 255, 255, 0.4),
     0 30px 70px -25px rgba(66, 99, 235, 0.45);
 }
+
+.battement {
+  animation: battement 2s ease-in-out infinite;
+}
+
+.onde {
+  animation: onde 2s ease-out infinite;
+}
+
+@keyframes battement {
+  0%,
+  70%,
+  100% {
+    transform: scale(1);
+  }
+  14% {
+    transform: scale(1.07);
+  }
+  28% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes onde {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  70%,
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .battement,
+  .onde {
+    animation: none;
+  }
+}
+
+@keyframes remplir {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .remplir {
+    animation: none;
+    transform: none;
+  }
+}
