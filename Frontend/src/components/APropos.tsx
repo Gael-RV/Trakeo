@@ -1,15 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
-
+import { CONTACTS } from "../data/contacts";
 // Remplace ces valeurs par tes coordonnées.
 // Les lignes dont la valeur est vide ("") ne s'affichent pas.
-const CONTACTS = [
-  { type: "mail", libelle: "E-mail", valeur: "prenom.nom@exemple.com", lien: "mailto:prenom.nom@exemple.com" },
-  { type: "tel", libelle: "Téléphone", valeur: "+261 00 00 000 00", lien: "tel:+26100000000" },
-  { type: "lien", libelle: "LinkedIn", valeur: "", lien: "" },
-  { type: "lien", libelle: "GitHub", valeur: "", lien: "" },
-];
+
 
 const points = [
   "Demandes classées par catégories et par étapes",

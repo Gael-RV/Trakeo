@@ -3,9 +3,12 @@ import Navbar from "./components/Navbar";
 import Hero from "./components/Hero";
 import Features from "./components/Features";
 import Guide from "./components/Guide";
+import APropos from "./components/APropos";
 import Connexion from "./pages/Connexion";
 import MotDePasseOublie from "./pages/MotDePasseOublie";
 import ReinitialiserMotDePasse from "./pages/ReinitialiserMotDePasse";
+import Footer from "./components/Footer";
+
 
 function Accueil() {
   return (
@@ -15,7 +18,9 @@ function Accueil() {
         <Hero />
         <Features />
         <Guide />
+        <APropos />
       </main>
+      <Footer />
     </>
   );
 }
