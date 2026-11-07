@@ -2,6 +2,10 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import logo from "../assets/logo.png";
+import { useNavigate } from "react-router-dom";
+import { connecter } from "../services/auth";
+
+
 
 type Erreurs = {
   email?: string;
@@ -52,6 +56,8 @@ const grille = {
 };
 
 export default function Connexion() {
+
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
   const [visible, setVisible] = useState(false);
@@ -62,29 +68,59 @@ export default function Connexion() {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
 
-  async function soumettre(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+ 
+async function soumettre(e: FormEvent<HTMLFormElement>) {
+  e.preventDefault();
 
-    const resultat: Erreurs = {};
-    const adresse = email.trim();
+  const resultat: Erreurs = {};
+  const adresse = email.trim();
 
-    if (!adresse) resultat.email = "Entrez votre adresse e-mail.";
-    else if (!formatEmail.test(adresse)) resultat.email = "Cette adresse e-mail n’est pas valide.";
-
-    if (!motDePasse) resultat.motDePasse = "Entrez votre mot de passe.";
-
-    setErreurs(resultat);
-    if (resultat.email || resultat.motDePasse) return;
-
-    setEnvoi(true);
-    try {
-      // À brancher plus tard : appel au backend pour vérifier les identifiants.
-      await new Promise((r) => setTimeout(r, 600));
-      setErreurs({ general: "Le serveur de connexion n’est pas encore branché." });
-    } finally {
-      setEnvoi(false);
-    }
+  if (!adresse) {
+    resultat.email = "Entrez votre adresse e-mail.";
+  } else if (!formatEmail.test(adresse)) {
+    resultat.email = "Cette adresse e-mail n’est pas valide.";
   }
+
+  if (!motDePasse) {
+    resultat.motDePasse = "Entrez votre mot de passe.";
+  }
+
+  setErreurs(resultat);
+
+  if (resultat.email || resultat.motDePasse) return;
+
+  setEnvoi(true);
+
+  try {
+    const reponse = await connecter({
+      email: adresse,
+      mot_de_passe: motDePasse,
+    });
+
+    // Conserver le jeton pendant la session du navigateur.
+    sessionStorage.setItem("access_token", reponse.access_token);
+
+    // Rediriger vers le tableau de bord.
+    navigate("/dashboard", { replace: true });
+
+  } catch (erreur) {
+    if (erreur instanceof TypeError) {
+      setErreurs({
+        general: "Impossible de contacter le serveur. Vérifiez que l'API est démarrée.",
+      });
+    } else {
+      setErreurs({
+        general:
+          erreur instanceof Error
+            ? erreur.message
+            : "Une erreur est survenue lors de la connexion.",
+      });
+    }
+  } finally {
+    setEnvoi(false);
+  }
+}
+
 
   return (
     <div className="grid min-h-screen lg:grid-cols-2">

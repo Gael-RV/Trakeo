@@ -1,5 +1,6 @@
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes.roles import router as roles_router
 from app.api.routes.utilisateurs import router as utilisateurs_router
@@ -18,6 +19,21 @@ app = FastAPI(
     version="1.0.0",
 )
 
+# Autoriser le frontend React à communiquer avec FastAPI.
+origines_autorisees = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origines_autorisees,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Enregistrement des routes.
 app.include_router(roles_router)
 app.include_router(utilisateurs_router)
 app.include_router(auth_router)
@@ -27,6 +43,7 @@ app.include_router(etapes_router)
 app.include_router(workflows_router)
 app.include_router(categories_router)
 app.include_router(historiques_status_router)
+
 
 @app.get("/")
 def accueil():
