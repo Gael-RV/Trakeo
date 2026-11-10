@@ -90,3 +90,93 @@ def envoyer_email_invitation(
         raise ErreurEnvoiEmail(
             "Impossible de contacter le service d'e-mail."
         ) from erreur
+
+
+def envoyer_email_reinitialisation(
+    email_destinataire: str,
+    nom_destinataire: str,
+    lien_reinitialisation: str,
+) -> None:
+    """Envoie un lien de réinitialisation du mot de passe."""
+
+    nom_securise = escape(nom_destinataire)
+    lien_securise = escape(lien_reinitialisation, quote=True)
+
+    contenu_email = f"""
+    <html>
+        <body>
+            <h2>Réinitialisation de votre mot de passe Trakeo</h2>
+
+            <p>Bonjour {nom_securise},</p>
+
+            <p>
+                Nous avons reçu une demande de réinitialisation
+                du mot de passe associé à votre compte Trakeo.
+            </p>
+
+            <p>
+                Pour choisir un nouveau mot de passe,
+                cliquez sur le lien suivant :
+            </p>
+
+            <p>
+                <a href="{lien_securise}">
+                    Réinitialiser mon mot de passe
+                </a>
+            </p>
+
+            <p>
+                Ce lien expire dans 30 minutes et ne peut être utilisé
+                qu'une seule fois.
+            </p>
+
+            <p>
+                Si vous n'avez pas demandé cette réinitialisation,
+                ignorez simplement cet e-mail.
+            </p>
+
+            <p>L'équipe Trakeo</p>
+        </body>
+    </html>
+    """
+
+    donnees_email = {
+        "sender": {
+            "name": settings.BREVO_SENDER_NAME,
+            "email": settings.BREVO_SENDER_EMAIL,
+        },
+        "to": [
+            {
+                "email": email_destinataire,
+                "name": nom_destinataire,
+            }
+        ],
+        "subject": "Réinitialisation de votre mot de passe Trakeo",
+        "htmlContent": contenu_email,
+    }
+
+    entetes = {
+        "accept": "application/json",
+        "api-key": settings.BREVO_API_KEY,
+        "content-type": "application/json",
+    }
+
+    try:
+        reponse = httpx.post(
+            URL_API_BREVO,
+            headers=entetes,
+            json=donnees_email,
+            timeout=DELAI_MAXIMUM_SECONDES,
+        )
+
+        reponse.raise_for_status()
+
+    except httpx.HTTPStatusError as erreur:
+        raise ErreurEnvoiEmail(
+            "Brevo a refusé la demande d'envoi de l'e-mail."
+        ) from erreur
+
+    except httpx.RequestError as erreur:
+        raise ErreurEnvoiEmail(
+            "Impossible de contacter le service d'e-mail."
+        ) from erreur
