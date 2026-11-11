@@ -1,5 +1,15 @@
 
-from fastapi import APIRouter, Depends, HTTPException
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    UploadFile,
+    File,
+    status,
+)
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -23,6 +33,35 @@ router = APIRouter(
     prefix="/utilisateurs",
     tags=["Utilisateurs"],
 )
+
+# Dossier de stockage des photos de profil.
+DOSSIER_PROFILS = (
+    Path(__file__).resolve().parents[3]
+    / "uploads"
+    / "profils"
+)
+
+DOSSIER_PROFILS.mkdir(parents=True, exist_ok=True)
+
+TAILLE_MAX_PHOTO = 2 * 1024 * 1024
+
+def detecter_format_image(contenu: bytes) -> str | None:
+    """Vérifie le format réel du fichier image."""
+
+    if contenu.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+
+    if contenu.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+
+    if (
+        len(contenu) >= 12
+        and contenu[:4] == b"RIFF"
+        and contenu[8:12] == b"WEBP"
+    ):
+        return "webp"
+
+    return None
 
 
 @router.get("/", response_model=list[UtilisateurRead])
@@ -299,5 +338,113 @@ def reactiver_utilisateur(
     except Exception:
         db.rollback()
         raise
+
+    return utilisateur
+
+
+@router.post(
+    "/{utilisateur_id}/photo",
+    response_model=UtilisateurRead,
+)
+async def modifier_photo_profil(
+    utilisateur_id: int,
+    fichier: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    utilisateur_connecte: Utilisateur = Depends(get_utilisateur_connecte),
+):
+    """Ajoute ou remplace la photo de profil d'un utilisateur."""
+
+    # Vérifier que l'utilisateur existe.
+    utilisateur = db.get(Utilisateur, utilisateur_id)
+
+    if utilisateur is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Utilisateur introuvable.",
+        )
+
+    # Autoriser uniquement l'utilisateur concerné ou un administrateur.
+    if utilisateur_connecte.id != utilisateur_id:
+        role = db.get(Role, utilisateur_connecte.role_id)
+
+        if role is None or role.nom != "Administrateur":
+            raise HTTPException(
+                status_code=403,
+                detail="Vous ne pouvez pas modifier cette photo.",
+            )
+
+    # Lire le fichier avec une limite de taille.
+    contenu = await fichier.read(TAILLE_MAX_PHOTO + 1)
+
+    if not contenu:
+        raise HTTPException(
+            status_code=400,
+            detail="Le fichier est vide.",
+        )
+
+    if len(contenu) > TAILLE_MAX_PHOTO:
+        raise HTTPException(
+            status_code=413,
+            detail="La photo ne doit pas dépasser 2 Mo.",
+        )
+
+    # Vérifier le format réel de l'image.
+    extension = detecter_format_image(contenu)
+
+    if extension is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Format invalide. Utilisez JPG, PNG ou WebP.",
+        )
+
+    # Générer un nom de fichier unique.
+    nom_fichier = f"profil_{utilisateur_id}_{uuid4().hex}.{extension}"
+
+    chemin_fichier = DOSSIER_PROFILS / nom_fichier
+
+    # Enregistrer la nouvelle photo.
+    try:
+        chemin_fichier.write_bytes(contenu)
+
+    except OSError:
+        raise HTTPException(
+            status_code=500,
+            detail="Impossible d'enregistrer la photo.",
+        )
+
+    ancienne_photo = utilisateur.photo_profil
+
+    # Enregistrer le chemin dans PostgreSQL.
+    utilisateur.photo_profil = f"/uploads/profils/{nom_fichier}"
+
+    try:
+        db.commit()
+        db.refresh(utilisateur)
+
+    except Exception:
+        db.rollback()
+
+        # Supprimer la nouvelle image si la mise à jour échoue.
+        chemin_fichier.unlink(missing_ok=True)
+
+        raise HTTPException(
+            status_code=500,
+            detail="Impossible de mettre à jour la photo de profil.",
+        )
+
+    # Supprimer l'ancienne photo uniquement si elle appartient
+    # au dossier de stockage des profils.
+    if ancienne_photo and ancienne_photo.startswith("/uploads/profils/"):
+        ancien_nom = ancienne_photo.rsplit("/", 1)[-1]
+        ancien_chemin = (DOSSIER_PROFILS / ancien_nom).resolve()
+
+        try:
+            ancien_chemin.relative_to(DOSSIER_PROFILS.resolve())
+
+            if ancien_chemin.is_file():
+                ancien_chemin.unlink()
+
+        except ValueError:
+            pass
 
     return utilisateur

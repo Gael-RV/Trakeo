@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import logo from "../assets/logo.png";
 import { useNavigate } from "react-router-dom";
 import { connecter } from "../services/auth";
+import { useAuth } from "../contexts/AuthContext";
 
 
 
@@ -58,6 +59,7 @@ const grille = {
 export default function Connexion() {
 
   const navigate = useNavigate();
+  const { actualiserUtilisateur } = useAuth();
   const [email, setEmail] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
   const [visible, setVisible] = useState(false);
@@ -96,13 +98,22 @@ async function soumettre(e: FormEvent<HTMLFormElement>) {
       email: adresse,
       mot_de_passe: motDePasse,
     });
-
+  
     // Conserver le jeton pendant la session du navigateur.
     sessionStorage.setItem("access_token", reponse.access_token);
-
-    // Rediriger vers le tableau de bord.
+  
+    // Récupérer les informations de l'utilisateur connecté.
+    const utilisateurCharge = await actualiserUtilisateur();
+  
+    if (!utilisateurCharge) {
+      setErreurs({
+        general: "Impossible de récupérer les informations de votre compte.",
+      });
+      return;
+    }
+  
+    // Accéder au tableau de bord.
     navigate("/dashboard", { replace: true });
-
   } catch (erreur) {
     if (erreur instanceof TypeError) {
       setErreurs({

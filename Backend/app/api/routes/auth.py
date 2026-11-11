@@ -38,6 +38,9 @@ from app.services.email_service import (
     envoyer_email_reinitialisation,
 )
 
+from app.api.routes.dependencies import get_utilisateur_connecte
+from app.schemas.utilisateur import UtilisateurRead
+
 
 logger = logging.getLogger(__name__)
 
@@ -282,3 +285,10 @@ def reinitialiser_mot_de_passe(
         "message": "Mot de passe modifié avec succès. Vous pouvez vous connecter."
     }
 
+
+
+@router.get("/me", response_model=UtilisateurRead)
+def obtenir_utilisateur_connecte(
+    utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
+):
+    return utilisateur

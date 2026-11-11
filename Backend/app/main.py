@@ -1,6 +1,9 @@
 
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.routes.roles import router as roles_router
 from app.api.routes.utilisateurs import router as utilisateurs_router
@@ -31,6 +34,19 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+)
+
+# Créer le dossier de stockage des photos de profil.
+DOSSIER_UPLOADS = Path(__file__).resolve().parent.parent / "uploads"
+DOSSIER_PROFILS = DOSSIER_UPLOADS / "profils"
+
+DOSSIER_PROFILS.mkdir(parents=True, exist_ok=True)
+
+# Rendre les fichiers du dossier uploads accessibles.
+app.mount(
+    "/uploads",
+    StaticFiles(directory=str(DOSSIER_UPLOADS)),
+    name="uploads",
 )
 
 # Enregistrement des routes.
