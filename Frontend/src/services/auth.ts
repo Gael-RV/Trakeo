@@ -13,7 +13,20 @@ export type JetonResponse = {
   token_type: string;
 };
 
-// Informations de l'utilisateur connecté
+// Informations du rôle
+export type RoleUtilisateur = {
+  id: number;
+  nom: string;
+  description: string | null;
+};
+
+// Informations de l'équipe
+export type EquipeUtilisateur = {
+  id: number;
+  nom: string;
+};
+
+// Informations complètes de l'utilisateur connecté
 export type UtilisateurConnecte = {
   id: number;
   nom: string;
@@ -24,6 +37,8 @@ export type UtilisateurConnecte = {
   role_id: number;
   equipe_id: number | null;
   photo_profil: string | null;
+  role: RoleUtilisateur;
+  equipe: EquipeUtilisateur | null;
 };
 
 // Données de réinitialisation du mot de passe

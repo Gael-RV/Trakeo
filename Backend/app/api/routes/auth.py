@@ -39,9 +39,10 @@ from app.services.email_service import (
 )
 
 from app.api.routes.dependencies import get_utilisateur_connecte
-from app.schemas.utilisateur import UtilisateurRead
+from app.schemas.utilisateur import UtilisateurConnecteRead
 
-
+from app.models.role import Role
+from app.models.equipe import Equipe
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["Authentification"])
@@ -287,8 +288,35 @@ def reinitialiser_mot_de_passe(
 
 
 
-@router.get("/me", response_model=UtilisateurRead)
+
+@router.get("/me", response_model=UtilisateurConnecteRead)
 def obtenir_utilisateur_connecte(
+    db: Session = Depends(get_db),
     utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
 ):
-    return utilisateur
+    role = db.get(Role, utilisateur.role_id)
+
+    if role is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Le rôle de cet utilisateur est introuvable.",
+        )
+
+    equipe = None
+
+    if utilisateur.equipe_id is not None:
+        equipe = db.get(Equipe, utilisateur.equipe_id)
+
+    return {
+        "id": utilisateur.id,
+        "nom": utilisateur.nom,
+        "prenom": utilisateur.prenom,
+        "email": utilisateur.email,
+        "actif": utilisateur.actif,
+        "date_creation": utilisateur.date_creation,
+        "role_id": utilisateur.role_id,
+        "equipe_id": utilisateur.equipe_id,
+        "photo_profil": utilisateur.photo_profil,
+        "role": role,
+        "equipe": equipe,
+    }

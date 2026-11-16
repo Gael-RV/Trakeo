@@ -31,6 +31,31 @@ class UtilisateurRead(BaseModel):
     photo_profil: str | None = None
 
 
+class RoleRead(BaseModel):
+    """Informations du rôle d'un utilisateur."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nom: str
+    description: str | None = None
+
+
+class EquipeRead(BaseModel):
+    """Informations de l'équipe d'un utilisateur."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nom: str
+
+
+class UtilisateurConnecteRead(UtilisateurRead):
+    """Informations complètes de l'utilisateur connecté."""
+
+    role: RoleRead
+    equipe: EquipeRead | None = None
+
 
 class UtilisateurUpdate(BaseModel):
     """Données modifiables d'un utilisateur."""
@@ -50,4 +75,3 @@ class UtilisateurUpdate(BaseModel):
     email: EmailStr | None = None
     role_id: int | None = Field(default=None, gt=0)
     equipe_id: int | None = Field(default=None, gt=0)
-
