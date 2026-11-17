@@ -10,7 +10,12 @@
   --color-muted: #697586;
 }
 
-
+@layer base {
+  button:not(:disabled),
+  select {
+    cursor: pointer;
+  }
+}
 
 
 body {
