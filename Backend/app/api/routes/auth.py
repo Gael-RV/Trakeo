@@ -29,10 +29,7 @@ from app.schemas.auth import (
     ConnexionRequest,
     JetonResponse,
 )
-from app.schemas.reinitialisation_mot_de_passe import (
-    DemandeReinitialisationRequest,
-    ReinitialiserMotDePasseRequest,
-)
+
 from app.services.email_service import (
     ErreurEnvoiEmail,
     envoyer_email_reinitialisation,
@@ -102,16 +99,26 @@ def activer_compte(
     )
 
     maintenant = datetime.now(timezone.utc)
+    if invitation is None:
+      print("DIAGNOSTIC ACTIVATION : invitation introuvable")
+      raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Invitation invalide ou expirée.",
+    )
 
-    if (
-        invitation is None
-        or invitation.date_utilisation is not None
-        or invitation.date_expiration <= maintenant
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invitation invalide ou expirée.",
-        )
+    if invitation.date_utilisation is not None:
+      print("DIAGNOSTIC ACTIVATION : invitation déjà utilisée")
+      raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Invitation invalide ou expirée.",
+    )
+
+    if invitation.date_expiration <= maintenant:
+       print("DIAGNOSTIC ACTIVATION : invitation expirée")
+       raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Invitation invalide ou expirée.",
+    )
 
     utilisateur = db.get(Utilisateur, invitation.utilisateur_id)
 

@@ -16,6 +16,7 @@ from app.services.email_service import (
 )
 from app.services.invitation_service import creer_invitation
 
+from app.core.security import hasher_jeton_invitation
 
 router = APIRouter(
     prefix="/invitations",
@@ -51,7 +52,11 @@ def creer_invitation_route(
             status_code=code_http,
             detail=message,
         ) from erreur
-
+   
+        print(
+        "DIAGNOSTIC CREATION :",
+        hasher_jeton_invitation(jeton) == invitation.token_hash
+    )
     # 2. Récupérer le compte auquel l'invitation appartient.
     utilisateur = db.get(Utilisateur, invitation.utilisateur_id)
 

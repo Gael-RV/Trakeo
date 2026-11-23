@@ -62,6 +62,7 @@ function App() {
         path="/creer-mot-de-passe"
         element={<CreerMotDePasse />}
       />
+      <Route path="/activer-compte" element={<CreerMotDePasse />} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

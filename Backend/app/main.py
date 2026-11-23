@@ -14,6 +14,7 @@ from app.api.routes.etapes import router as etapes_router
 from app.api.routes.workflows import router as workflows_router
 from app.api.routes.categories import router as categories_router
 from app.api.routes.historique_statuts import router as historiques_status_router
+from app.api.routes.equipes import router as equipes_router
 
 
 app = FastAPI(
@@ -59,6 +60,7 @@ app.include_router(etapes_router)
 app.include_router(workflows_router)
 app.include_router(categories_router)
 app.include_router(historiques_status_router)
+app.include_router(equipes_router)
 
 
 @app.get("/")

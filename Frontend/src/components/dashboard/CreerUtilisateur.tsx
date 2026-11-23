@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import Avatar from "./Avatar";
@@ -18,10 +19,12 @@ type RoleOption = {
 type Props = {
   ouvert: boolean;
   onFermer: () => void;
-  onCreer: (valeurs: Formulaire) => void;
+  onCreer: (valeurs: Formulaire) => void | Promise<void>;
   emailsExistants: string[];
   roles: RoleOption[];
   equipes: string[];
+  creationEnCours?: boolean;
+  erreurCreation?: string;
 };
 
 const formulaireVide: Formulaire = {
@@ -124,13 +127,14 @@ export default function CreerUtilisateur({
   emailsExistants,
   roles,
   equipes,
+  creationEnCours = false,
+  erreurCreation = "",
 }: Props) {
   const [formulaire, setFormulaire] = useState<Formulaire>(formulaireVide);
   const [emailTouche, setEmailTouche] = useState(false);
 
   const champPrenom = useRef<HTMLInputElement>(null);
 
-  // À chaque ouverture : formulaire vide et curseur dans le premier champ
   useEffect(() => {
     if (ouvert) {
       setFormulaire(formulaireVide);
@@ -139,14 +143,13 @@ export default function CreerUtilisateur({
     }
   }, [ouvert]);
 
-  // Échap pour fermer, et blocage du défilement derrière le tiroir
   useEffect(() => {
     if (!ouvert) {
       return;
     }
 
     function surTouche(evenement: KeyboardEvent) {
-      if (evenement.key === "Escape") {
+      if (evenement.key === "Escape" && !creationEnCours) {
         onFermer();
       }
     }
@@ -158,14 +161,14 @@ export default function CreerUtilisateur({
       document.removeEventListener("keydown", surTouche);
       document.body.style.overflow = "";
     };
-  }, [ouvert, onFermer]);
+  }, [ouvert, onFermer, creationEnCours]);
 
-  // Validation
   const prenom = formulaire.prenom.trim();
   const nom = formulaire.nom.trim();
   const emailSaisi = formulaire.email.trim();
 
   const emailValide = formatEmail.test(emailSaisi);
+
   const emailDejaPris =
     emailValide &&
     emailsExistants.some(
@@ -178,7 +181,9 @@ export default function CreerUtilisateur({
       ? "Adresse e-mail invalide."
       : "";
 
-  const identiteComplete = prenom !== "" && nom !== "" && emailValide && !emailDejaPris;
+  const identiteComplete =
+    prenom !== "" && nom !== "" && emailValide && !emailDejaPris;
+
   const formulaireValide = identiteComplete && formulaire.role !== "";
 
   const nomComplet = `${prenom} ${nom}`.trim();
@@ -188,14 +193,14 @@ export default function CreerUtilisateur({
     setFormulaire((precedent) => ({ ...precedent, [champ]: valeur }));
   }
 
-  function envoyer(evenement: FormEvent<HTMLFormElement>) {
+  async function envoyer(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault();
 
-    if (!formulaireValide) {
+    if (!formulaireValide || creationEnCours) {
       return;
     }
 
-    onCreer({
+    await onCreer({
       prenom,
       nom,
       email: emailSaisi,
@@ -211,18 +216,17 @@ export default function CreerUtilisateur({
         ouvert ? "visible" : "invisible"
       }`}
     >
-      {/* Fond */}
       <button
         type="button"
         tabIndex={-1}
         aria-label="Fermer le panneau"
+        disabled={creationEnCours}
         onClick={onFermer}
         className={`absolute inset-0 cursor-default bg-gray-900/40 backdrop-blur-sm transition-opacity duration-300 motion-reduce:transition-none ${
           ouvert ? "opacity-100" : "opacity-0"
         }`}
       />
 
-      {/* Tiroir qui glisse depuis la droite */}
       <div
         role="dialog"
         aria-modal="true"
@@ -231,7 +235,6 @@ export default function CreerUtilisateur({
           ouvert ? "translate-x-0" : "translate-x-full"
         }`}
       >
-        {/* En-tête */}
         <div className="flex items-start gap-4 border-b border-gray-100 px-6 py-5">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-electric/10 text-electric">
             <IconeAjoutUtilisateur className="h-6 w-6" />
@@ -252,17 +255,20 @@ export default function CreerUtilisateur({
           <button
             type="button"
             onClick={onFermer}
+            disabled={creationEnCours}
             aria-label="Fermer"
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted transition hover:bg-gray-100 hover:text-gray-900 active:scale-95"
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted transition hover:bg-gray-100 hover:text-gray-900 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
           >
             ✕
           </button>
         </div>
 
-        <form onSubmit={envoyer} noValidate className="flex min-h-0 flex-1 flex-col">
+        <form
+          onSubmit={envoyer}
+          noValidate
+          className="flex min-h-0 flex-1 flex-col"
+        >
           <div className="flex-1 space-y-8 overflow-y-auto px-6 py-6">
-
-            {/* Aperçu en direct */}
             <div className="flex items-center gap-4 rounded-2xl bg-mineral p-4">
               <Avatar
                 source={null}
@@ -292,9 +298,12 @@ export default function CreerUtilisateur({
               )}
             </div>
 
-            {/* 1. Identité */}
             <section>
-              <EnteteSection numero={1} titre="Identité" complet={identiteComplete} />
+              <EnteteSection
+                numero={1}
+                titre="Identité"
+                complet={identiteComplete}
+              />
 
               <div className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -309,9 +318,12 @@ export default function CreerUtilisateur({
                         id="creation-prenom"
                         type="text"
                         value={formulaire.prenom}
-                        onChange={(event) => modifier("prenom", event.target.value)}
+                        onChange={(event) =>
+                          modifier("prenom", event.target.value)
+                        }
                         placeholder="Ex. : Jean"
                         autoComplete="off"
+                        disabled={creationEnCours}
                         className={`${classesChamp} pr-4`}
                       />
                     </div>
@@ -330,6 +342,7 @@ export default function CreerUtilisateur({
                         onChange={(event) => modifier("nom", event.target.value)}
                         placeholder="Ex. : Rakoto"
                         autoComplete="off"
+                        disabled={creationEnCours}
                         className={`${classesChamp} pr-4`}
                       />
                     </div>
@@ -350,8 +363,11 @@ export default function CreerUtilisateur({
                       onBlur={() => setEmailTouche(true)}
                       placeholder="jean@entreprise.mg"
                       autoComplete="off"
+                      disabled={creationEnCours}
                       aria-invalid={erreurEmail !== ""}
-                      aria-describedby={erreurEmail ? "creation-email-erreur" : undefined}
+                      aria-describedby={
+                        erreurEmail ? "creation-email-erreur" : undefined
+                      }
                       className={`${classesChamp} pr-11 ${
                         erreurEmail
                           ? "border-red-400 bg-red-50/50 focus:border-red-500 focus:ring-red-100"
@@ -375,9 +391,12 @@ export default function CreerUtilisateur({
               </div>
             </section>
 
-            {/* 2. Rôle */}
             <section>
-              <EnteteSection numero={2} titre="Rôle" complet={formulaire.role !== ""} />
+              <EnteteSection
+                numero={2}
+                titre="Rôle"
+                complet={formulaire.role !== ""}
+              />
 
               <div role="radiogroup" aria-label="Rôle" className="space-y-2">
                 {roles.map((role) => {
@@ -389,8 +408,9 @@ export default function CreerUtilisateur({
                       type="button"
                       role="radio"
                       aria-checked={choisi}
+                      disabled={creationEnCours}
                       onClick={() => modifier("role", role.nom)}
-                      className={`group flex w-full cursor-pointer items-center gap-4 rounded-xl border-2 px-4 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric/40 ${
+                      className={`group flex w-full items-center gap-4 rounded-xl border-2 px-4 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric/40 disabled:cursor-not-allowed disabled:opacity-60 ${
                         choisi
                           ? "border-electric bg-electric/5"
                           : "border-transparent bg-mineral hover:border-electric/30 hover:bg-electric/5"
@@ -420,7 +440,6 @@ export default function CreerUtilisateur({
               </div>
             </section>
 
-            {/* 3. Équipe */}
             <section>
               <EnteteSection
                 numero={3}
@@ -438,8 +457,11 @@ export default function CreerUtilisateur({
                       key={equipe}
                       type="button"
                       aria-pressed={choisie}
-                      onClick={() => modifier("equipe", choisie ? "" : equipe)}
-                      className={`cursor-pointer rounded-full px-4 py-2 text-sm transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric/40 ${
+                      disabled={creationEnCours}
+                      onClick={() =>
+                        modifier("equipe", choisie ? "" : equipe)
+                      }
+                      className={`rounded-full px-4 py-2 text-sm transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric/40 disabled:cursor-not-allowed disabled:opacity-60 ${
                         choisie
                           ? "bg-electric font-medium text-white shadow-sm"
                           : "bg-mineral text-gray-700 hover:bg-electric/10 hover:text-electric"
@@ -455,9 +477,17 @@ export default function CreerUtilisateur({
                 Cliquez de nouveau sur une équipe pour la retirer.
               </p>
             </section>
+
+            {erreurCreation && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+              >
+                {erreurCreation}
+              </div>
+            )}
           </div>
 
-          {/* Pied : actions */}
           <div className="border-t border-gray-100 px-6 py-4">
             <p className="mb-3 text-center text-xs text-muted">
               Un e-mail d’invitation sera envoyé à cette adresse.
@@ -467,21 +497,24 @@ export default function CreerUtilisateur({
               <button
                 type="button"
                 onClick={onFermer}
-                className="cursor-pointer rounded-full px-6 py-3 text-sm font-semibold text-gray-700 transition hover:bg-mineral active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric/40"
+                disabled={creationEnCours}
+                className="cursor-pointer rounded-full px-6 py-3 text-sm font-semibold text-gray-700 transition hover:bg-mineral active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric/40 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Annuler
               </button>
 
               <button
                 type="submit"
-                disabled={!formulaireValide}
+                disabled={!formulaireValide || creationEnCours}
                 className={`flex-1 rounded-full px-6 py-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric/40 ${
-                  formulaireValide
+                  formulaireValide && !creationEnCours
                     ? "cursor-pointer bg-electric text-white shadow-sm hover:-translate-y-px hover:shadow-lg hover:shadow-electric/30 active:translate-y-0 active:scale-[0.98]"
                     : "cursor-not-allowed bg-gray-100 text-gray-400"
                 }`}
               >
-                Envoyer l’invitation
+                {creationEnCours
+                  ? "Envoi de l’invitation..."
+                  : "Envoyer l’invitation"}
               </button>
             </div>
           </div>

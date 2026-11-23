@@ -61,6 +61,7 @@ def valider_email(valeur: str) -> str | None:
             valeur,
             check_deliverability=False,
         )
+
         return resultat.normalized.lower()
 
     except EmailNotValidError:
@@ -69,9 +70,14 @@ def valider_email(valeur: str) -> str | None:
 
 
 def initialiser_administrateur() -> None:
-    """Crée le premier compte administrateur de Trakeo."""
+    """Crée le premier rôle et le premier administrateur de Trakeo."""
 
-    print("=== Initialisation de l'administrateur Trakeo ===")
+    print("==========================================")
+    print("   INITIALISATION DE TRAKEO")
+    print("==========================================")
+    print("Création du premier administrateur.\n")
+
+    # 1. Saisie des informations personnelles
 
     nom = valider_nom(input("Nom : "), "nom")
     if nom is None:
@@ -85,10 +91,11 @@ def initialiser_administrateur() -> None:
     if email is None:
         return
 
+    # 2. Définition du mot de passe
+
     mot_de_passe = getpass("Mot de passe : ")
     confirmation = getpass("Confirmer le mot de passe : ")
 
-    # Vérification de la longueur sans supprimer les espaces du mot de passe.
     if len(mot_de_passe) < 12:
         print("Erreur : utilise au moins 12 caractères.")
         return
@@ -101,28 +108,12 @@ def initialiser_administrateur() -> None:
         print("Erreur : les mots de passe ne correspondent pas.")
         return
 
-    # Les opérations SQL sont regroupées dans une transaction.
+    # 3. Connexion et opérations sur la base de données
+
     with SessionLocal() as db:
         try:
-            role = db.scalar(
-                select(Role).where(
-                    Role.nom == "Administrateur"
-                )
-            )
 
-            if role is None:
-                print("Erreur : le rôle Administrateur est introuvable.")
-                return
-
-            utilisateur_existant = db.scalar(
-                select(Utilisateur.id).where(
-                    Utilisateur.email == email
-                )
-            )
-
-            if utilisateur_existant is not None:
-                print("Erreur : cette adresse e-mail existe déjà.")
-                return
+            # Vérifier si un administrateur existe déjà.
 
             administrateur_existant = db.scalar(
                 select(Utilisateur.id)
@@ -136,10 +127,44 @@ def initialiser_administrateur() -> None:
 
             if administrateur_existant is not None:
                 print(
-                    "Un administrateur existe déjà. "
+                    "Erreur : un administrateur existe déjà. "
                     "Initialisation refusée."
                 )
                 return
+
+            # Vérifier si l'adresse e-mail existe déjà.
+
+            utilisateur_existant = db.scalar(
+                select(Utilisateur.id).where(
+                    Utilisateur.email == email
+                )
+            )
+
+            if utilisateur_existant is not None:
+                print("Erreur : cette adresse e-mail existe déjà.")
+                return
+
+            # 4. Créer le premier rôle si nécessaire.
+
+            role = db.scalar(
+                select(Role).where(
+                    Role.nom == "Administrateur"
+                )
+            )
+
+            if role is None:
+                role = Role(
+                    nom="Administrateur"
+                )
+
+                db.add(role)
+
+                # Récupérer l'identifiant généré par PostgreSQL.
+                db.flush()
+
+                print("Rôle administrateur créé.")
+
+            # 5. Créer le premier utilisateur administrateur.
 
             administrateur = Utilisateur(
                 nom=nom,
@@ -153,12 +178,24 @@ def initialiser_administrateur() -> None:
             )
 
             db.add(administrateur)
+
+            # 6. Enregistrer le rôle et l'utilisateur ensemble.
+
             db.commit()
 
+            print("\n==========================================")
+            print("   INITIALISATION RÉUSSIE")
+            print("==========================================")
+            print(f"Nom : {nom}")
+            print(f"Prénom : {prenom}")
+            print(f"E-mail : {email}")
+            print(f"Rôle : administrateur")
+            print("Compte : actif")
             print("Premier administrateur créé avec succès.")
 
         except IntegrityError:
             db.rollback()
+
             print(
                 "Erreur : une contrainte de la base de données "
                 "a été violée."
@@ -166,6 +203,7 @@ def initialiser_administrateur() -> None:
 
         except SQLAlchemyError:
             db.rollback()
+
             print(
                 "Erreur : impossible d'enregistrer l'administrateur "
                 "dans la base de données."
@@ -173,9 +211,10 @@ def initialiser_administrateur() -> None:
 
         except Exception:
             db.rollback()
+
             print(
                 "Erreur inattendue lors de l'initialisation. "
-                "Vérifie la configuration et les journaux du serveur."
+                "Vérifie la configuration et les journaux."
             )
 
 

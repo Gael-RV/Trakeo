@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -8,11 +9,10 @@ type Erreurs = {
   confirmation?: string;
 };
 
-// À récupérer plus tard auprès du backend, grâce au jeton de l'invitation.
-const EMAIL_INVITE = "prenom.nom@entreprise.com";
+const API_URL = import.meta.env.VITE_API_URL;
 
 const regles = [
-  { texte: "8 caractères minimum", respectee: (m: string) => m.length >= 8 },
+  { texte: "12 caractères minimum", respectee: (m: string) => m.length >= 12 },
   { texte: "Une majuscule", respectee: (m: string) => /[A-Z]/.test(m) },
   { texte: "Un chiffre", respectee: (m: string) => /\d/.test(m) },
 ];
@@ -73,7 +73,15 @@ type ChampProps = {
   autoFocus?: boolean;
 };
 
-function ChampMotDePasse({ id, label, valeur, onChange, placeholder, erreur, autoFocus }: ChampProps) {
+function ChampMotDePasse({
+  id,
+  label,
+  valeur,
+  onChange,
+  placeholder,
+  erreur,
+  autoFocus,
+}: ChampProps) {
   const [visible, setVisible] = useState(false);
 
   return (
@@ -81,6 +89,7 @@ function ChampMotDePasse({ id, label, valeur, onChange, placeholder, erreur, aut
       <label htmlFor={id} className="mb-2 block text-base font-semibold">
         {label}
       </label>
+
       <div className="relative">
         <input
           id={id}
@@ -94,6 +103,7 @@ function ChampMotDePasse({ id, label, valeur, onChange, placeholder, erreur, aut
           aria-describedby={erreur ? `erreur-${id}` : undefined}
           className={`${champ(Boolean(erreur))} pr-14`}
         />
+
         <button
           type="button"
           onClick={() => setVisible(!visible)}
@@ -103,6 +113,7 @@ function ChampMotDePasse({ id, label, valeur, onChange, placeholder, erreur, aut
           <IconeOeil barre={visible} />
         </button>
       </div>
+
       {erreur && (
         <p id={`erreur-${id}`} className="mt-2 text-sm text-erreur">
           {erreur}
@@ -121,6 +132,7 @@ export default function CreerMotDePasse() {
   const [erreurs, setErreurs] = useState<Erreurs>({});
   const [envoi, setEnvoi] = useState(false);
   const [termine, setTermine] = useState(false);
+  const [erreurServeur, setErreurServeur] = useState("");
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -129,25 +141,74 @@ export default function CreerMotDePasse() {
   async function soumettre(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
+    setErreurServeur("");
+
     const resultat: Erreurs = {
       nouveau: regles.every((r) => r.respectee(nouveau))
         ? undefined
         : "Ce mot de passe ne respecte pas toutes les conditions.",
+
       confirmation:
         confirmation === nouveau && confirmation !== ""
           ? undefined
           : "Les deux mots de passe ne sont pas identiques.",
     };
+
     setErreurs(resultat);
+
     if (resultat.nouveau || resultat.confirmation) return;
 
+    if (!jeton) {
+      setErreurServeur("Le lien d'invitation est invalide ou incomplet.");
+      return;
+    }
+
+    if (!API_URL) {
+      setErreurServeur("La configuration du serveur est introuvable.");
+      return;
+    }
+
     setEnvoi(true);
+
     try {
-      // À brancher plus tard : envoyer le jeton d'invitation et le mot de passe au backend.
-      // Le backend vérifie que l'invitation est valide, non expirée et à usage unique,
-      // puis active le compte.
-      await new Promise((r) => setTimeout(r, 600));
+      const reponse = await fetch(
+        `${API_URL.replace(/\/$/, "")}/auth/activer-compte`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            jeton: jeton,
+            mot_de_passe: nouveau,
+          }),
+        }
+      );
+
+      const donnees = await reponse.json().catch(() => null);
+
+      if (!reponse.ok) {
+        const message =
+          typeof donnees?.detail === "string"
+            ? donnees.detail
+            : "Impossible de créer votre mot de passe. Veuillez réessayer.";
+
+        throw new Error(message);
+      }
+
       setTermine(true);
+    } catch (erreur) {
+      if (erreur instanceof TypeError) {
+        setErreurServeur(
+          "Impossible de contacter le serveur. Vérifiez votre connexion et réessayez."
+        );
+      } else {
+        setErreurServeur(
+          erreur instanceof Error
+            ? erreur.message
+            : "Une erreur inattendue est survenue."
+        );
+      }
     } finally {
       setEnvoi(false);
     }
@@ -177,10 +238,12 @@ export default function CreerMotDePasse() {
             strokeOpacity="0.45"
           />
         </g>
+
         <g className="noeud" style={{ animationDelay: "1.4s" }}>
           <circle cx="820" cy="560" r="20" stroke="#4263eb" strokeOpacity="0.3" strokeWidth="1.5" />
           <circle cx="820" cy="560" r="11" fill="#4263eb" />
         </g>
+
         <circle cx="1480" cy="120" r="6" fill="#e8edff" stroke="#4263eb" strokeWidth="1.5" />
       </svg>
 
@@ -194,6 +257,7 @@ export default function CreerMotDePasse() {
 
       <main className="flex flex-1 items-center justify-center px-4 pb-4">
         <div className="entree verre w-full max-w-2xl rounded-3xl px-6 py-[clamp(1.5rem,5vh,3rem)] text-center sm:px-12 lg:max-w-3xl lg:px-16">
+
           {!jeton ? (
             /* Lien sans jeton : invitation invalide */
             <>
@@ -204,15 +268,19 @@ export default function CreerMotDePasse() {
                   <circle cx="12" cy="16.3" r="1.1" fill="currentColor" />
                 </svg>
               </span>
+
               <h1 className={`mt-4 ${titre}`}>Invitation invalide ou expirée</h1>
+
               <p className="mx-auto mt-3 max-w-lg text-lg leading-relaxed text-muted">
                 Ce lien d’invitation n’est plus valable. Contactez l’administrateur de
                 votre entreprise pour en recevoir un nouveau.
               </p>
+
               <div className={`${espace} space-y-3`}>
                 <Link to="/login" className={boutonPrincipal}>
                   Retour à la connexion
                 </Link>
+
                 <Link to="/" className={boutonSecondaire}>
                   Retour à l’accueil
                 </Link>
@@ -224,10 +292,13 @@ export default function CreerMotDePasse() {
               <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-electric">
                 <Coche taille={26} />
               </span>
+
               <h1 className={`mt-4 ${titre}`}>Votre accès est prêt</h1>
+
               <p className="mx-auto mt-3 max-w-lg text-lg leading-relaxed text-muted">
                 Votre mot de passe est créé. Vous pouvez maintenant vous connecter à Trakeo.
               </p>
+
               <div className={espace}>
                 <Link to="/login" className={boutonPrincipal}>
                   Se connecter
@@ -240,19 +311,10 @@ export default function CreerMotDePasse() {
               <h1 className={titre}>
                 Bienvenue sur <em className="text-electric">Trakeo</em>
               </h1>
+
               <p className="mx-auto mt-3 max-w-lg text-lg leading-relaxed text-muted">
                 Créez votre mot de passe pour activer votre accès.
               </p>
-
-              {EMAIL_INVITE && (
-                <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-ink/10 bg-white/80 px-4 py-1.5 text-sm font-medium">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="text-electric">
-                    <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" strokeWidth="1.8" />
-                    <path d="m4 7.5 8 6 8-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                  {EMAIL_INVITE}
-                </p>
-              )}
 
               <form onSubmit={soumettre} noValidate className={`${espace} space-y-4 text-left`}>
                 <div className="grid items-start gap-4 md:grid-cols-2">
@@ -265,6 +327,7 @@ export default function CreerMotDePasse() {
                     erreur={erreurs.nouveau}
                     autoFocus
                   />
+
                   <ChampMotDePasse
                     id="confirmation"
                     label="Confirmer le mot de passe"
@@ -278,6 +341,7 @@ export default function CreerMotDePasse() {
                 <ul className="flex flex-wrap justify-center gap-2" aria-label="Conditions du mot de passe">
                   {regles.map((regle) => {
                     const ok = regle.respectee(nouveau);
+
                     return (
                       <li
                         key={regle.texte}
@@ -287,15 +351,29 @@ export default function CreerMotDePasse() {
                             : "border-ink/10 bg-white/80 text-muted"
                         }`}
                       >
-                        {ok ? <Coche /> : <span className="h-3 w-3 rounded-full border-2 border-ink/25" />}
+                        {ok ? (
+                          <Coche />
+                        ) : (
+                          <span className="h-3 w-3 rounded-full border-2 border-ink/25" />
+                        )}
+
                         {regle.texte}
                       </li>
                     );
                   })}
                 </ul>
 
+                {erreurServeur && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-erreur/30 bg-erreur/5 px-4 py-3 text-sm font-medium text-erreur"
+                  >
+                    {erreurServeur}
+                  </div>
+                )}
+
                 <button type="submit" disabled={envoi} className={`${boutonPrincipal} mt-1`}>
-                  {envoi ? "Création…" : "Créer mon mot de passe"}
+                  {envoi ? "Activation en cours…" : "Créer mon mot de passe"}
                 </button>
               </form>
 
@@ -313,6 +391,7 @@ export default function CreerMotDePasse() {
                   <path d="M12 11v5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                   <circle cx="12" cy="7.8" r="1.1" fill="currentColor" />
                 </svg>
+
                 <p className="text-base font-medium leading-snug text-ink">
                   Ce lien d’invitation est personnel. Un problème ? Contactez
                   l’administrateur de votre entreprise.
