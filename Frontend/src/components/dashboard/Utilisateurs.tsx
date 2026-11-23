@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import Avatar from "./Avatar";
@@ -13,6 +14,7 @@ type Personne = {
   equipe: string;
   equipe_id: number | null;
   date_creation: string;
+  photo_profil: string | null;
 };
 
 type UtilisateurApi = {
@@ -58,11 +60,9 @@ type Notification = {
 const SANS_EQUIPE = "Aucune équipe attribuée";
 const API_URL = import.meta.env.VITE_API_URL;
 
-// Colonnes de la liste : utilisateur, rôle, équipe, date de création, flèche
 const GRILLE_LISTE =
   "md:grid-cols-[minmax(0,2.6fr)_minmax(0,1.1fr)_minmax(0,1.3fr)_7.5rem_4.5rem]";
 
-// Une teinte par rôle, toutes dans le bleu du thème, pour reconnaître un rôle d'un coup d'œil
 const TEINTES_ROLE = [
   "bg-electric",
   "bg-electric/65",
@@ -71,7 +71,25 @@ const TEINTES_ROLE = [
   "bg-gray-300",
 ];
 
-// Composant de notification centrale
+// Convertir le chemin de la photo en URL complète.
+function construireUrlPhoto(photo: string | null): string | null {
+  if (!photo) return null;
+
+  const chemin = photo.trim();
+
+  if (!chemin) return null;
+
+  // La photo possède déjà une URL complète.
+  if (/^(https?:\/\/|data:|blob:)/i.test(chemin)) {
+    return chemin;
+  }
+
+  if (!API_URL) return null;
+
+  // Ajouter l'adresse de l'API aux chemins relatifs.
+  return `${API_URL.replace(/\/+$/, "")}/${chemin.replace(/^\/+/, "")}`;
+}
+
 function NotificationCentrale({
   notification,
   onFermer,
@@ -252,7 +270,6 @@ function formaterDate(date: string) {
   });
 }
 
-// Date courte pour la liste (ex. 12 nov. 2026)
 function formaterDateCourte(date: string) {
   if (!date) return "—";
 
@@ -286,6 +303,11 @@ export default function Utilisateurs() {
   const [modificationEnCours, setModificationEnCours] = useState(false);
   const [actionEnCours, setActionEnCours] = useState(false);
 
+  // Mémoriser les photos qui n'ont pas pu être chargées.
+  const [photosIndisponibles, setPhotosIndisponibles] = useState<number[]>(
+    []
+  );
+
   const [formulaireModification, setFormulaireModification] =
     useState<ModificationFormulaire>({
       nom: "",
@@ -297,7 +319,6 @@ export default function Utilisateurs() {
 
   const verrouCreation = useRef(false);
 
-  // Informations de session
   function obtenirInformationsSession() {
     const token = sessionStorage.getItem("access_token");
 
@@ -315,7 +336,6 @@ export default function Utilisateurs() {
     };
   }
 
-  // Afficher une notification
   const afficherNotification = useCallback(
     (type: Notification["type"], titre: string, message: string) => {
       setNotification({
@@ -327,7 +347,13 @@ export default function Utilisateurs() {
     []
   );
 
-  // Chargement des utilisateurs, rôles et équipes
+  // Enregistrer une photo qui ne fonctionne pas.
+  function signalerPhotoIndisponible(id: number) {
+    setPhotosIndisponibles((anciennes) =>
+      anciennes.includes(id) ? anciennes : [...anciennes, id]
+    );
+  }
+
   const chargerDonnees = useCallback(async () => {
     try {
       setChargement(true);
@@ -389,11 +415,25 @@ export default function Utilisateurs() {
             equipe: equipe?.nom ?? SANS_EQUIPE,
             equipe_id: utilisateur.equipe_id,
             date_creation: utilisateur.date_creation,
+
+            // Construire l'URL complète de la photo.
+            photo_profil: construireUrlPhoto(utilisateur.photo_profil),
           };
         }
       );
 
       setPersonnes(utilisateursFormates);
+
+      // Actualiser également l'utilisateur actuellement sélectionné.
+      setSelection((ancienne) => {
+        if (!ancienne) return null;
+
+        return (
+          utilisateursFormates.find(
+            (personne) => personne.id === ancienne.id
+          ) ?? null
+        );
+      });
     } catch (erreur) {
       setErreurChargement(
         erreur instanceof Error
@@ -409,7 +449,6 @@ export default function Utilisateurs() {
     chargerDonnees();
   }, [chargerDonnees]);
 
-  // Recherche et filtre
   const terme = recherche.trim().toLowerCase();
 
   const resultats = personnes.filter((personne) => {
@@ -425,7 +464,6 @@ export default function Utilisateurs() {
     return correspondRole && correspondTexte;
   });
 
-  // Affichage de la liste : filtres actifs, teinte de chaque rôle
   const filtreActif = filtreRole !== "tous" || terme !== "";
 
   function teinteDuRole(nomRole: string) {
@@ -436,7 +474,6 @@ export default function Utilisateurs() {
       : TEINTES_ROLE[index % TEINTES_ROLE.length];
   }
 
-  // Détail utilisateur
   function ouvrirDetail(personne: Personne) {
     setNotification(null);
     setSelection(personne);
@@ -449,7 +486,6 @@ export default function Utilisateurs() {
     setModificationOuverte(false);
   }
 
-  // Fermeture avec Échap
   useEffect(() => {
     if (!detailOuvert) return;
 
@@ -468,7 +504,6 @@ export default function Utilisateurs() {
     };
   }, [detailOuvert]);
 
-  // Création
   const fermerCreation = useCallback(() => {
     if (verrouCreation.current) return;
 
@@ -512,7 +547,6 @@ export default function Utilisateurs() {
         Authorization: `Bearer ${token}`,
       };
 
-      // 1. Création du compte
       const reponseUtilisateur = await fetch(`${apiUrl}/utilisateurs/`, {
         method: "POST",
         headers: entetes,
@@ -538,7 +572,6 @@ export default function Utilisateurs() {
 
       utilisateurCree = true;
 
-      // 2. Envoi de l'invitation
       const reponseInvitation = await fetch(`${apiUrl}/invitations/`, {
         method: "POST",
         headers: entetes,
@@ -594,7 +627,6 @@ export default function Utilisateurs() {
     }
   }
 
-  // Ouverture du formulaire de modification
   function ouvrirModification() {
     if (!selection) return;
 
@@ -612,7 +644,6 @@ export default function Utilisateurs() {
     setModificationOuverte(true);
   }
 
-  // Modification utilisateur
   async function modifierUtilisateur() {
     if (!selection || modificationEnCours) return;
 
@@ -656,18 +687,22 @@ export default function Utilisateurs() {
           element.id === Number(formulaireModification.equipe_id)
       );
 
-      setSelection({
-        ...selection,
-        nom: formulaireModification.nom.trim(),
-        prenom: formulaireModification.prenom.trim(),
-        email: formulaireModification.email.trim().toLowerCase(),
-        role_id: formulaireModification.role_id,
-        role: role?.nom ?? "Rôle inconnu",
-        equipe_id: formulaireModification.equipe_id
-          ? Number(formulaireModification.equipe_id)
-          : null,
-        equipe: equipe?.nom ?? SANS_EQUIPE,
-      });
+      setSelection((ancienne) =>
+        ancienne
+          ? {
+              ...ancienne,
+              nom: formulaireModification.nom.trim(),
+              prenom: formulaireModification.prenom.trim(),
+              email: formulaireModification.email.trim().toLowerCase(),
+              role_id: formulaireModification.role_id,
+              role: role?.nom ?? "Rôle inconnu",
+              equipe_id: formulaireModification.equipe_id
+                ? Number(formulaireModification.equipe_id)
+                : null,
+              equipe: equipe?.nom ?? SANS_EQUIPE,
+            }
+          : null
+      );
 
       setModificationOuverte(false);
 
@@ -689,7 +724,6 @@ export default function Utilisateurs() {
     }
   }
 
-  // Désactivation et réactivation
   async function effectuerAction(
     action: "desactiver" | "reactiver"
   ) {
@@ -793,7 +827,6 @@ export default function Utilisateurs() {
           </div>
         )}
 
-        {/* Recherche et nombre de résultats */}
         <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <label className="relative block sm:w-96">
             <span className="sr-only">Rechercher dans les utilisateurs</span>
@@ -828,7 +861,6 @@ export default function Utilisateurs() {
           </p>
         </div>
 
-        {/* Filtre par rôle */}
         <div
           role="tablist"
           aria-label="Filtrer par rôle"
@@ -879,7 +911,6 @@ export default function Utilisateurs() {
           })}
         </div>
 
-        {/* Liste */}
         <div className="mt-6 overflow-hidden rounded-xl border border-gray-200">
           <div
             className={`hidden items-center gap-4 border-b border-gray-200 bg-mineral/60 px-6 py-3 text-xs font-semibold text-gray-600 md:grid ${GRILLE_LISTE}`}
@@ -952,11 +983,19 @@ export default function Utilisateurs() {
                   >
                     <span className="flex min-w-0 items-center gap-4">
                       <Avatar
-                        source={null}
+                        key={`${personne.id}-${personne.photo_profil ?? "sans-photo"}`}
+                        source={
+                          photosIndisponibles.includes(personne.id)
+                            ? null
+                            : personne.photo_profil
+                        }
                         initiales={initialesDe(personne)}
-                        alt=""
+                        alt={`Photo de ${personne.prenom} ${personne.nom}`}
                         taille="h-11 w-11"
                         texte="text-sm"
+                        onError={() =>
+                          signalerPhotoIndisponible(personne.id)
+                        }
                       />
 
                       <span className="min-w-0">
@@ -1016,7 +1055,6 @@ export default function Utilisateurs() {
         </div>
       </div>
 
-      {/* Fenêtre de détail et modification */}
       <div
         aria-hidden={!detailOuvert}
         className={`fixed inset-0 z-50 flex items-center justify-center p-6 transition-[opacity,visibility] duration-200 motion-reduce:transition-none ${
@@ -1050,11 +1088,19 @@ export default function Utilisateurs() {
             <>
               <div className="flex items-center gap-4">
                 <Avatar
-                  source={null}
+                  key={`${selection.id}-${selection.photo_profil ?? "sans-photo"}`}
+                  source={
+                    photosIndisponibles.includes(selection.id)
+                      ? null
+                      : selection.photo_profil
+                  }
                   initiales={initialesDe(selection)}
-                  alt=""
+                  alt={`Photo de ${selection.prenom} ${selection.nom}`}
                   taille="h-20 w-20"
                   texte="text-xl"
+                  onError={() =>
+                    signalerPhotoIndisponible(selection.id)
+                  }
                 />
 
                 <div className="min-w-0">
@@ -1299,7 +1345,6 @@ export default function Utilisateurs() {
         </div>
       </div>
 
-      {/* Tiroir de création */}
       <CreerUtilisateur
         ouvert={creationOuverte}
         onFermer={fermerCreation}
@@ -1314,7 +1359,6 @@ export default function Utilisateurs() {
         erreurCreation=""
       />
 
-      {/* Notification centrale */}
       {notification && (
         <NotificationCentrale
           notification={notification}
