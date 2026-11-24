@@ -1,6 +1,7 @@
+
 import type { ReactNode } from "react";
 
-export type Menu = "vue-ensemble" | "utilisateurs";
+export type Menu = "vue-ensemble" | "utilisateurs" | "roles-equipes";
 
 type Section = {
   titre: string;
@@ -50,6 +51,17 @@ const sections: Section[] = [
             <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
             <circle cx="17" cy="9" r="2.5" />
             <path d="M16.5 14.2c2.7.3 4.5 2.4 4.5 5.8" />
+          </svg>
+        ),
+      },
+      {
+        id: "roles-equipes",
+        libelle: "Rôles et équipes",
+        icone: (
+          <svg {...proprietesIcone}>
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M8 4V2.5M16 4V2.5M3 9h18" />
+            <path d="M8 14h3M8 17h6" />
           </svg>
         ),
       },

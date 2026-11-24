@@ -46,3 +46,28 @@ export async function modifierPhotoProfil(
 
   return resultat as Utilisateur;
 }
+
+
+export async function listerUtilisateurs(
+  jeton: string
+): Promise<Utilisateur[]> {
+  const reponse = await fetch(`${API_URL}/utilisateurs/`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${jeton}`,
+    },
+  });
+
+  const resultat = await reponse.json().catch(() => null);
+
+  if (!reponse.ok) {
+    const message =
+      typeof resultat?.detail === "string"
+        ? resultat.detail
+        : "Impossible de récupérer les utilisateurs.";
+
+    throw new Error(message);
+  }
+
+  return resultat as Utilisateur[];
+}

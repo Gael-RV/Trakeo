@@ -6,6 +6,7 @@ import Utilisateurs from "../components/dashboard/Utilisateurs";
 import VueEnsemble from "../components/dashboard/VueEnsemble";
 import { useAuth } from "../contexts/AuthContext";
 import { usePhotoProfil } from "../hooks/usePhotoProfil";
+import RolesEquipes from "../components/dashboard/RolesEquipes";
 
 export default function Dashboard() {
   const { utilisateur } = useAuth();
@@ -139,11 +140,14 @@ export default function Dashboard() {
 
         {/* Contenu du menu actif */}
         <section className="min-w-0 flex-1">
-          {menuActif === "vue-ensemble" && (
-            <VueEnsemble photo={photo} onOuvrirProfil={ouvrirProfil} />
+        {menuActif === "vue-ensemble" && (
+           <VueEnsemble photo={photo} onOuvrirProfil={ouvrirProfil} />
           )}
 
-          {menuActif === "utilisateurs" && <Utilisateurs />}
+           {menuActif === "utilisateurs" && <Utilisateurs />}
+
+          {menuActif === "roles-equipes" && <RolesEquipes />}
+          
         </section>
       </div>
     </main>
