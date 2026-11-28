@@ -1,16 +1,19 @@
+
 import { useCallback, useEffect, useState } from "react";
 
 import EnTeteDashboard from "../components/dashboard/EnTeteDashboard";
 import MenuLateral, { type Menu } from "../components/dashboard/MenuLateral";
 import Utilisateurs from "../components/dashboard/Utilisateurs";
 import VueEnsemble from "../components/dashboard/VueEnsemble";
+import RolesEquipes from "../components/dashboard/RolesEquipes";
+import Workflows from "../components/dashboard/Workflows";
+import Categories from "../components/dashboard/Categories";
+
 import { useAuth } from "../contexts/AuthContext";
 import { usePhotoProfil } from "../hooks/usePhotoProfil";
-import RolesEquipes from "../components/dashboard/RolesEquipes";
 
 export default function Dashboard() {
   const { utilisateur } = useAuth();
-
   const photo = usePhotoProfil();
 
   const [menuActif, setMenuActif] = useState<Menu>("vue-ensemble");
@@ -22,7 +25,7 @@ export default function Dashboard() {
   const ouvrirMenuMobile = useCallback(() => setMenuMobileOuvert(true), []);
   const fermerMenuMobile = useCallback(() => setMenuMobileOuvert(false), []);
 
-  // Tiroir mobile : Échap pour fermer, blocage du défilement, fermeture si l'écran s'agrandit
+  // Gestion du menu mobile
   useEffect(() => {
     if (!menuMobileOuvert) {
       return;
@@ -65,8 +68,7 @@ export default function Dashboard() {
 
   return (
     <main className="min-h-screen bg-mineral">
-
-      {/* Champ fichier partagé par tous les boutons « modifier la photo » */}
+      {/* Champ fichier partagé pour la photo de profil */}
       <input
         ref={photo.inputPhoto}
         type="file"
@@ -75,7 +77,7 @@ export default function Dashboard() {
         onChange={photo.surSelectionPhoto}
       />
 
-      {/* En-tête : le même dans tous les menus */}
+      {/* En-tête */}
       <EnTeteDashboard
         photo={photo}
         profilOuvert={profilOuvert}
@@ -84,13 +86,15 @@ export default function Dashboard() {
         onOuvrirMenu={ouvrirMenuMobile}
       />
 
-      {/* Menu mobile : tiroir qui glisse depuis la gauche */}
+      {/* Menu mobile */}
       <div className="md:hidden">
         <div
           aria-hidden="true"
           onClick={fermerMenuMobile}
           className={`fixed inset-0 z-50 bg-gray-900/40 backdrop-blur-sm transition-opacity duration-300 motion-reduce:transition-none ${
-            menuMobileOuvert ? "opacity-100" : "pointer-events-none opacity-0"
+            menuMobileOuvert
+              ? "opacity-100"
+              : "pointer-events-none opacity-0"
           }`}
         />
 
@@ -110,6 +114,7 @@ export default function Dashboard() {
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-electric text-lg font-semibold text-white">
                 T
               </div>
+
               <span className="text-lg font-semibold text-gray-900">
                 Trakeo
               </span>
@@ -126,28 +131,40 @@ export default function Dashboard() {
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <MenuLateral menuActif={menuActif} onChoisir={choisirMenu} />
+            <MenuLateral
+              menuActif={menuActif}
+              onChoisir={choisirMenu}
+            />
           </div>
         </aside>
       </div>
 
+      {/* Contenu principal */}
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-6 py-8 md:flex-row md:items-start">
-
-        {/* Sidebar (à partir de md) */}
+        {/* Menu latéral desktop */}
         <aside className="hidden rounded-2xl bg-white p-3 shadow-sm md:sticky md:top-24 md:block md:w-60 md:shrink-0">
-          <MenuLateral menuActif={menuActif} onChoisir={choisirMenu} />
+          <MenuLateral
+            menuActif={menuActif}
+            onChoisir={choisirMenu}
+          />
         </aside>
 
-        {/* Contenu du menu actif */}
+        {/* Affichage du menu sélectionné */}
         <section className="min-w-0 flex-1">
-        {menuActif === "vue-ensemble" && (
-           <VueEnsemble photo={photo} onOuvrirProfil={ouvrirProfil} />
+          {menuActif === "vue-ensemble" && (
+            <VueEnsemble
+              photo={photo}
+              onOuvrirProfil={ouvrirProfil}
+            />
           )}
 
-           {menuActif === "utilisateurs" && <Utilisateurs />}
+          {menuActif === "utilisateurs" && <Utilisateurs />}
 
           {menuActif === "roles-equipes" && <RolesEquipes />}
-          
+
+          {menuActif === "workflows" && <Workflows />}
+
+          {menuActif === "categories" && <Categories />}
         </section>
       </div>
     </main>

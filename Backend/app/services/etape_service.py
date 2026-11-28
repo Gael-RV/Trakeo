@@ -5,13 +5,68 @@ from sqlalchemy.orm import Session
 
 from app.models.etape import Etape
 from app.models.workflow import Workflow
-from app.schemas.etape import EtapeCreate,EtapeUpdate
 from app.models.utilisateur import Utilisateur
+from app.models.demande import Demande
+from app.schemas.etape import EtapeCreate, EtapeUpdate
 
 
+def verifier_ordre_unique(
+    db: Session,
+    workflow_id: int,
+    ordre: int,
+    etape_id: int | None = None,
+) -> None:
+    """Vérifie que l'ordre est unique dans un workflow."""
 
-def creer_etape(db: Session, donnees: EtapeCreate) -> Etape:
-    """Crée une étape dans un workflow existant."""
+    requete = select(Etape).where(
+        Etape.workflow_id == workflow_id,
+        Etape.ordre == ordre,
+    )
+
+    if etape_id is not None:
+        requete = requete.where(Etape.id != etape_id)
+
+    etape_existante = db.scalars(requete).first()
+
+    if etape_existante:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Une étape utilise déjà cet ordre dans ce workflow.",
+        )
+
+
+def verifier_responsable(
+    db: Session,
+    responsable_id: int | None,
+) -> None:
+    """Vérifie l'existence et l'activité du responsable."""
+
+    if responsable_id is None:
+        return
+
+    responsable = db.get(Utilisateur, responsable_id)
+
+    if responsable is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Utilisateur responsable introuvable.",
+        )
+
+    if not responsable.actif:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Impossible d'attribuer une étape "
+                "à un utilisateur désactivé."
+            ),
+        )
+
+
+def creer_etape(
+    db: Session,
+    donnees: EtapeCreate,
+) -> Etape:
+    """Crée une étape dans un workflow actif."""
 
     workflow = db.get(Workflow, donnees.workflow_id)
 
@@ -21,28 +76,27 @@ def creer_etape(db: Session, donnees: EtapeCreate) -> Etape:
             detail="Workflow introuvable.",
         )
 
-    # Le responsable est facultatif.
-    if donnees.responsable_id is not None:
-        responsable = db.get(Utilisateur, donnees.responsable_id)
+    if not workflow.actif:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Impossible d'ajouter une étape à un workflow désactivé.",
+        )
 
-        if responsable is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Utilisateur responsable introuvable.",
-            )
+    verifier_responsable(db, donnees.responsable_id)
 
-        if not responsable.actif:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Impossible d'attribuer une étape à un utilisateur désactivé.",
-            )
+    verifier_ordre_unique(
+        db,
+        donnees.workflow_id,
+        donnees.ordre,
+    )
 
     nouvelle_etape = Etape(**donnees.model_dump())
-    db.add(nouvelle_etape)
 
     try:
+        db.add(nouvelle_etape)
         db.commit()
         db.refresh(nouvelle_etape)
+
     except Exception:
         db.rollback()
         raise
@@ -50,8 +104,10 @@ def creer_etape(db: Session, donnees: EtapeCreate) -> Etape:
     return nouvelle_etape
 
 
-
-def lister_etapes(db: Session, workflow_id: int) -> list[Etape]:
+def lister_etapes(
+    db: Session,
+    workflow_id: int,
+) -> list[Etape]:
     """Retourne les étapes d'un workflow dans leur ordre d'exécution."""
 
     workflow = db.get(Workflow, workflow_id)
@@ -71,7 +127,10 @@ def lister_etapes(db: Session, workflow_id: int) -> list[Etape]:
     return list(db.scalars(requete).all())
 
 
-def obtenir_etape(db: Session, etape_id: int) -> Etape:
+def obtenir_etape(
+    db: Session,
+    etape_id: int,
+) -> Etape:
     """Retourne une étape à partir de son identifiant."""
 
     etape = db.get(Etape, etape_id)
@@ -85,7 +144,6 @@ def obtenir_etape(db: Session, etape_id: int) -> Etape:
     return etape
 
 
-
 def modifier_etape(
     db: Session,
     etape_id: int,
@@ -94,27 +152,42 @@ def modifier_etape(
     """Modifie les informations d'une étape existante."""
 
     etape = obtenir_etape(db, etape_id)
+
     modifications = donnees.model_dump(exclude_unset=True)
 
-    # Vérifier le responsable uniquement si ce champ est modifié.
+    if not modifications:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Aucune modification fournie.",
+        )
+
+    # Vérifier le responsable uniquement si le champ est modifié.
     if "responsable_id" in modifications:
-        responsable_id = modifications["responsable_id"]
+        verifier_responsable(
+            db,
+            modifications["responsable_id"],
+        )
 
-        # None permet de retirer le responsable.
-        if responsable_id is not None:
-            responsable = db.get(Utilisateur, responsable_id)
+    # Vérifier que le nom n'est pas vide.
+    if "nom" in modifications:
+        nom = modifications["nom"]
 
-            if responsable is None:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Utilisateur responsable introuvable.",
-                )
+        if nom is None or not nom.strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Le nom de l'étape est obligatoire.",
+            )
 
-            if not responsable.actif:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Impossible d'attribuer une étape à un utilisateur désactivé.",
-                )
+        modifications["nom"] = nom.strip()
+
+    # Vérifier l'ordre uniquement s'il est modifié.
+    if "ordre" in modifications:
+        verifier_ordre_unique(
+            db,
+            etape.workflow_id,
+            modifications["ordre"],
+            etape.id,
+        )
 
     for champ, valeur in modifications.items():
         setattr(etape, champ, valeur)
@@ -122,6 +195,7 @@ def modifier_etape(
     try:
         db.commit()
         db.refresh(etape)
+
     except Exception:
         db.rollback()
         raise
@@ -129,16 +203,36 @@ def modifier_etape(
     return etape
 
 
-
-def supprimer_etape(db: Session, etape_id: int) -> None:
-    """Supprime une étape existante."""
+def supprimer_etape(
+    db: Session,
+    etape_id: int,
+) -> None:
+    """Supprime une étape uniquement si aucune demande ne l'utilise."""
 
     etape = obtenir_etape(db, etape_id)
+
+    # Vérifier si une demande utilise cette étape.
+    requete = (
+        select(Demande.id)
+        .where(Demande.etape_courante_id == etape_id)
+        .limit(1)
+    )
+
+    demande_existante = db.scalar(requete)
+
+    if demande_existante is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Impossible de supprimer cette étape : "
+                "elle est actuellement utilisée par une ou plusieurs demandes."
+            ),
+        )
 
     try:
         db.delete(etape)
         db.commit()
+
     except Exception:
         db.rollback()
         raise
-

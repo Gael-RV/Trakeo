@@ -1,7 +1,12 @@
 
 import type { ReactNode } from "react";
 
-export type Menu = "vue-ensemble" | "utilisateurs" | "roles-equipes";
+export type Menu =
+  | "vue-ensemble"
+  | "utilisateurs"
+  | "roles-equipes"
+  | "workflows"
+  | "categories";
 
 type Section = {
   titre: string;
@@ -19,8 +24,6 @@ const proprietesIcone = {
   "aria-hidden": true,
 };
 
-// Les autres menus de la maquette seront ajoutés ici, section par section.
-// À faire plus tard : n'afficher « Administration » qu'aux administrateurs.
 const sections: Section[] = [
   {
     titre: "Espace principal",
@@ -65,6 +68,29 @@ const sections: Section[] = [
           </svg>
         ),
       },
+      {
+        id: "workflows",
+        libelle: "Workflows",
+        icone: (
+          <svg {...proprietesIcone}>
+            <rect x="3" y="3" width="6" height="5" rx="1.5" />
+            <rect x="15" y="16" width="6" height="5" rx="1.5" />
+            <rect x="15" y="3" width="6" height="5" rx="1.5" />
+            <path d="M9 5.5h3a3 3 0 0 1 3 3V16" />
+            <path d="M12 16H9a3 3 0 0 0-3 3" />
+          </svg>
+        ),
+      },
+      {
+        id: "categories",
+        libelle: "Catégories",
+        icone: (
+          <svg {...proprietesIcone}>
+            <path d="M20.5 13.5 13 21l-10-10V3h8l9.5 10.5Z" />
+            <circle cx="7.5" cy="7.5" r="1" />
+          </svg>
+        ),
+      },
     ],
   },
 ];
@@ -102,7 +128,6 @@ export default function MenuLateral({ menuActif, onChoisir }: Props) {
                         : "text-gray-600 hover:bg-mineral hover:text-gray-900 active:bg-electric/10"
                     }`}
                   >
-                    {/* Barre d'accent du menu actif */}
                     {actif && (
                       <span
                         aria-hidden="true"

@@ -1,10 +1,18 @@
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
 class EquipeCreate(BaseModel):
     """Données nécessaires pour créer une équipe."""
 
-    nom: str = Field(max_length=100)
+    nom: str = Field(min_length=1, max_length=50)
+    responsable_id: int | None = None
+
+
+class EquipeUpdate(BaseModel):
+    """Données permettant de modifier une équipe."""
+
+    nom: str | None = Field(default=None, min_length=1, max_length=50)
     responsable_id: int | None = None
 
 
@@ -16,3 +24,5 @@ class EquipeRead(BaseModel):
     id: int
     nom: str
     responsable_id: int | None
+
+                                 

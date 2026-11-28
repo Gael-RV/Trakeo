@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import {
   listerRoles,
@@ -12,6 +12,8 @@ import {
 import {
   listerEquipes,
   creerEquipe,
+  modifierEquipe,
+  supprimerEquipe,
   type Equipe,
 } from "../../services/equipes";
 
@@ -158,12 +160,16 @@ export default function RolesEquipes() {
   const [creationEquipeOuverte, setCreationEquipeOuverte] = useState(false);
   const [modificationRoleId, setModificationRoleId] =
     useState<number | null>(null);
+  const [modificationEquipeId, setModificationEquipeId] =
+    useState<number | null>(null);
 
   const [nomRole, setNomRole] = useState("");
   const [descriptionRole, setDescriptionRole] = useState("");
 
   const [nomEquipe, setNomEquipe] = useState("");
   const [responsableId, setResponsableId] = useState("");
+  const [nomEquipeModifie, setNomEquipeModifie] = useState("");
+  const [responsableIdModifie, setResponsableIdModifie] = useState("");
 
   const [nomRoleModifie, setNomRoleModifie] = useState("");
   const [descriptionRoleModifiee, setDescriptionRoleModifiee] =
@@ -232,6 +238,9 @@ export default function RolesEquipes() {
     setDescriptionRole("");
     setNomEquipe("");
     setResponsableId("");
+    setNomEquipeModifie("");
+    setResponsableIdModifie("");
+    setModificationEquipeId(null);
     setNomRoleModifie("");
     setDescriptionRoleModifiee("");
     setCreationRoleOuverte(false);
@@ -239,7 +248,7 @@ export default function RolesEquipes() {
     setModificationRoleId(null);
   };
 
-  async function ajouterRole(evenement: React.FormEvent<HTMLFormElement>) {
+  async function ajouterRole(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault();
 
     if (actionEnCours) return;
@@ -276,7 +285,7 @@ export default function RolesEquipes() {
     }
   }
 
-  async function ajouterEquipe(evenement: React.FormEvent<HTMLFormElement>) {
+  async function ajouterEquipe(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault();
 
     if (actionEnCours) return;
@@ -313,6 +322,110 @@ export default function RolesEquipes() {
     }
   }
 
+  function ouvrirModificationEquipe(equipe: Equipe) {
+    setModificationEquipeId(equipe.id);
+    setNomEquipeModifie(equipe.nom);
+    setResponsableIdModifie(
+      equipe.responsable_id !== null ? String(equipe.responsable_id) : ""
+    );
+    setCreationEquipeOuverte(false);
+  }
+
+  async function enregistrerModificationEquipe(
+    evenement: FormEvent<HTMLFormElement>
+  ) {
+    evenement.preventDefault();
+
+    if (modificationEquipeId === null || actionEnCours) return;
+
+    const equipeActuelle = equipes.find(
+      (equipe) => equipe.id === modificationEquipeId
+    );
+
+    if (!equipeActuelle) return;
+
+    try {
+      setActionEnCours(true);
+
+      const jeton = obtenirJeton();
+
+      await modifierEquipe(
+        modificationEquipeId,
+        {
+          nom: nomEquipeModifie.trim(),
+          responsable_id: responsableIdModifie
+            ? Number(responsableIdModifie)
+            : null,
+        },
+        jeton
+      );
+
+      await chargerDonnees();
+      setModificationEquipeId(null);
+      setNomEquipeModifie("");
+      setResponsableIdModifie("");
+
+      afficherNotification(
+        "succes",
+        "Équipe modifiée",
+        `Les informations de l'équipe « ${nomEquipeModifie.trim()} » ont été mises à jour.`
+      );
+    } catch (erreur) {
+      afficherNotification(
+        "erreur",
+        "Modification impossible",
+        erreur instanceof Error ? erreur.message : "Une erreur est survenue."
+      );
+    } finally {
+      setActionEnCours(false);
+    }
+  }
+
+  async function retirerEquipe(equipe: Equipe) {
+    const nombreMembres = nombreMembresParEquipe(equipe.id);
+
+    if (nombreMembres > 0) {
+      afficherNotification(
+        "avertissement",
+        "Suppression impossible",
+        `Cette équipe compte ${nombreMembres} membre(s). Réaffecte-les à une autre équipe avant de la supprimer.`
+      );
+      return;
+    }
+
+    const confirmation = window.confirm(
+      `Voulez-vous vraiment supprimer l'équipe « ${equipe.nom} » ?`
+    );
+
+    if (!confirmation || actionEnCours) return;
+
+    try {
+      setActionEnCours(true);
+
+      const jeton = obtenirJeton();
+      await supprimerEquipe(equipe.id, jeton);
+      await chargerDonnees();
+
+      if (modificationEquipeId === equipe.id) {
+        setModificationEquipeId(null);
+      }
+
+      afficherNotification(
+        "succes",
+        "Équipe supprimée",
+        `L'équipe « ${equipe.nom} » a été supprimée.`
+      );
+    } catch (erreur) {
+      afficherNotification(
+        "erreur",
+        "Suppression impossible",
+        erreur instanceof Error ? erreur.message : "Une erreur est survenue."
+      );
+    } finally {
+      setActionEnCours(false);
+    }
+  }
+
   function ouvrirModification(role: Role) {
     setModificationRoleId(role.id);
     setNomRoleModifie(role.nom);
@@ -321,7 +434,7 @@ export default function RolesEquipes() {
   }
 
   async function enregistrerModification(
-    evenement: React.FormEvent<HTMLFormElement>
+    evenement: FormEvent<HTMLFormElement>
   ) {
     evenement.preventDefault();
 
@@ -537,6 +650,7 @@ export default function RolesEquipes() {
                   type="button"
                   onClick={() => {
                     setCreationEquipeOuverte((ouverte) => !ouverte);
+                    setModificationEquipeId(null);
                     setCreationRoleOuverte(false);
                   }}
                   className="rounded-full bg-electric px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
@@ -561,7 +675,7 @@ export default function RolesEquipes() {
                       </span>
                       <input
                         required
-                        maxLength={100}
+                        maxLength={50}
                         value={nomEquipe}
                         onChange={(e) => setNomEquipe(e.target.value)}
                         placeholder="Ex. Ressources humaines"
@@ -635,34 +749,132 @@ export default function RolesEquipes() {
                 </div>
               ) : (
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  {equipes.map((equipe) => (
-                    <article
-                      key={equipe.id}
-                      className="rounded-2xl border border-gray-200 bg-white p-5 transition hover:border-electric/40 hover:shadow-sm"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-electric/10 text-xl text-electric">
-                          ◫
-                        </div>
+                  {equipes.map((equipe) => {
+                    const nombreMembres = nombreMembresParEquipe(equipe.id);
+                    const modificationOuverte =
+                      modificationEquipeId === equipe.id;
 
-                        <span className="rounded-full bg-mineral px-3 py-1 text-xs font-medium text-gray-600">
-                          {nombreMembresParEquipe(equipe.id)} membre(s)
-                        </span>
-                      </div>
+                    return (
+                      <article
+                        key={equipe.id}
+                        className="rounded-2xl border border-gray-200 bg-white p-5 transition hover:border-electric/40 hover:shadow-sm"
+                      >
+                        {modificationOuverte ? (
+                          <form
+                            onSubmit={enregistrerModificationEquipe}
+                            className="space-y-4"
+                          >
+                            <div>
+                              <h3 className="font-semibold text-gray-900">
+                                Modifier l'équipe
+                              </h3>
+                              <p className="mt-1 text-xs text-gray-500">
+                                Mets à jour son nom ou son responsable.
+                              </p>
+                            </div>
 
-                      <h3 className="mt-5 text-base font-semibold text-gray-900">
-                        {equipe.nom}
-                      </h3>
+                            <label className="block">
+                              <span className="mb-2 block text-sm font-medium text-gray-700">
+                                Nom de l'équipe
+                              </span>
+                              <input
+                                required
+                                maxLength={50}
+                                value={nomEquipeModifie}
+                                onChange={(e) => setNomEquipeModifie(e.target.value)}
+                                className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-electric focus:ring-2 focus:ring-electric/10"
+                              />
+                            </label>
 
-                      <p className="mt-2 text-sm text-gray-500">
-                        Responsable
-                      </p>
+                            <label className="block">
+                              <span className="mb-2 block text-sm font-medium text-gray-700">
+                                Responsable
+                              </span>
+                              <select
+                                value={responsableIdModifie}
+                                onChange={(e) => setResponsableIdModifie(e.target.value)}
+                                className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-electric focus:ring-2 focus:ring-electric/10"
+                              >
+                                <option value="">Aucun responsable</option>
+                                {responsables.map((responsable) => (
+                                  <option key={responsable.id} value={responsable.id}>
+                                    {responsable.prenom} {responsable.nom}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
 
-                      <p className="mt-1 text-sm font-medium text-gray-800">
-                        {nomResponsable(equipe)}
-                      </p>
-                    </article>
-                  ))}
+                            <div className="flex justify-end gap-2 pt-1">
+                              <button
+                                type="button"
+                                disabled={actionEnCours}
+                                onClick={() => setModificationEquipeId(null)}
+                                className="rounded-full px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-mineral disabled:opacity-50"
+                              >
+                                Annuler
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={actionEnCours || !nomEquipeModifie.trim()}
+                                className="rounded-full bg-electric px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {actionEnCours ? "Enregistrement..." : "Enregistrer"}
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <>
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-electric/10 text-xl text-electric">
+                                ◫
+                              </div>
+
+                              <span className="rounded-full bg-mineral px-3 py-1 text-xs font-medium text-gray-600">
+                                {nombreMembres} membre(s)
+                              </span>
+                            </div>
+
+                            <h3 className="mt-5 text-base font-semibold text-gray-900">
+                              {equipe.nom}
+                            </h3>
+
+                            <p className="mt-2 text-sm text-gray-500">
+                              Responsable
+                            </p>
+
+                            <p className="mt-1 text-sm font-medium text-gray-800">
+                              {nomResponsable(equipe)}
+                            </p>
+
+                            <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-gray-100 pt-4">
+                              <button
+                                type="button"
+                                disabled={actionEnCours}
+                                onClick={() => ouvrirModificationEquipe(equipe)}
+                                className="rounded-full border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-700 transition hover:border-electric hover:text-electric disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Modifier
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={actionEnCours || nombreMembres > 0}
+                                onClick={() => retirerEquipe(equipe)}
+                                title={
+                                  nombreMembres > 0
+                                    ? "Réaffecte les membres avant de supprimer cette équipe"
+                                    : "Supprimer l'équipe"
+                                }
+                                className="rounded-full border border-gray-200 px-4 py-2 text-xs font-semibold text-red-600 transition hover:border-red-200 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                Supprimer
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </article>
+                    );
+                  })}
                 </div>
               )}
             </section>

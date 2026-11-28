@@ -1,6 +1,5 @@
-
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from app.api.routes.dependencies import (
@@ -10,7 +9,7 @@ from app.api.routes.dependencies import (
 from app.db.session import get_db
 from app.models.equipe import Equipe
 from app.models.utilisateur import Utilisateur
-from app.schemas.equipe import EquipeCreate, EquipeRead
+from app.schemas.equipe import EquipeCreate, EquipeRead, EquipeUpdate
 
 
 router = APIRouter(
@@ -47,7 +46,6 @@ def creer_equipe(
 ):
     """Crée une nouvelle équipe. Réservé à l'administrateur."""
 
-    # Nettoyer le nom de l'équipe
     nom = donnees.nom.strip()
 
     if not nom:
@@ -56,7 +54,6 @@ def creer_equipe(
             detail="Le nom de l'équipe est obligatoire.",
         )
 
-    # Vérifier si le nom existe déjà
     requete = select(Equipe).where(Equipe.nom == nom)
     equipe_existante = db.scalars(requete).first()
 
@@ -66,7 +63,6 @@ def creer_equipe(
             detail="Une équipe portant ce nom existe déjà.",
         )
 
-    # Vérifier si le responsable existe
     if donnees.responsable_id is not None:
         requete = select(Utilisateur).where(
             Utilisateur.id == donnees.responsable_id
@@ -79,7 +75,6 @@ def creer_equipe(
                 detail="Le responsable indiqué n'existe pas.",
             )
 
-    # Créer l'équipe
     nouvelle_equipe = Equipe(
         nom=nom,
         responsable_id=donnees.responsable_id,
@@ -95,3 +90,136 @@ def creer_equipe(
         raise
 
     return nouvelle_equipe
+
+
+@router.patch(
+    "/{equipe_id}",
+    response_model=EquipeRead,
+)
+def modifier_equipe(
+    equipe_id: int,
+    donnees: EquipeUpdate,
+    db: Session = Depends(get_db),
+    administrateur: Utilisateur = Depends(get_administrateur),
+):
+    """Modifie une équipe. Réservé à l'administrateur."""
+
+    equipe = db.get(Equipe, equipe_id)
+
+    if equipe is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Équipe introuvable.",
+        )
+
+    modifications = donnees.model_dump(exclude_unset=True)
+
+    if not modifications:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Aucune modification fournie.",
+        )
+
+    # Modifier le nom
+    if "nom" in modifications:
+        if modifications["nom"] is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Le nom de l'équipe ne peut pas être vide.",
+            )
+
+        nom = modifications["nom"].strip()
+
+        if not nom:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Le nom de l'équipe est obligatoire.",
+            )
+
+        requete = select(Equipe).where(
+            func.lower(Equipe.nom) == nom.lower(),
+            Equipe.id != equipe_id,
+        )
+
+        equipe_existante = db.scalars(requete).first()
+
+        if equipe_existante:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Une équipe portant ce nom existe déjà.",
+            )
+
+        equipe.nom = nom
+
+    # Modifier le responsable
+    if "responsable_id" in modifications:
+        responsable_id = modifications["responsable_id"]
+
+        if responsable_id is not None:
+            responsable = db.get(Utilisateur, responsable_id)
+
+            if responsable is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Le responsable indiqué n'existe pas.",
+                )
+
+        equipe.responsable_id = responsable_id
+
+    try:
+        db.commit()
+        db.refresh(equipe)
+
+    except Exception:
+        db.rollback()
+        raise
+
+    return equipe
+
+
+@router.delete(
+    "/{equipe_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def supprimer_equipe(
+    equipe_id: int,
+    db: Session = Depends(get_db),
+    administrateur: Utilisateur = Depends(get_administrateur),
+):
+    """Supprime une équipe uniquement si elle ne possède aucun membre."""
+
+    equipe = db.get(Equipe, equipe_id)
+
+    if equipe is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Équipe introuvable.",
+        )
+
+    # Vérifier si des utilisateurs appartiennent à cette équipe
+    requete = (
+        select(func.count())
+        .select_from(Utilisateur)
+        .where(Utilisateur.equipe_id == equipe_id)
+    )
+
+    nombre_membres = db.scalar(requete)
+
+    if nombre_membres and nombre_membres > 0:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Impossible de supprimer cette équipe : "
+                "des membres lui sont encore affectés."
+            ),
+        )
+
+    try:
+        db.delete(equipe)
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        raise
+
+    return None
