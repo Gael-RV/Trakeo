@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.api.routes.dependencies import get_utilisateur_connecte
 from app.db.session import get_db
 from app.models.utilisateur import Utilisateur
-from app.schemas.demande import DemandeCreate, DemandeRead,DemandeUpdate,DemandePrioriteUpdate
+from app.schemas.demande import DemandeCreate, DemandeRead,DemandeUpdate,DemandePrioriteUpdate,DemandeRefus
 from app.services.demande_service import (
     creer_demande,
     lister_demandes_utilisateur,
@@ -16,9 +16,11 @@ from app.services.demande_service import (
     modifier_priorite_demande,
     changer_statut_demande,
     terminer_etape_demande,
+    lister_demandes_a_traiter,
 )
 
 from app.models.demande import StatutDemande
+
 
 router = APIRouter(
     prefix="/demandes",
@@ -69,6 +71,26 @@ def lister_mes_demandes(
     )
 
     return demandes
+
+
+@router.get(
+    "/a-traiter",
+    response_model=list[DemandeRead],
+)
+def lister_mes_demandes_a_traiter(
+    limite: int = Query(default=20, ge=1, le=100),
+    decalage: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
+) -> list[DemandeRead]:
+    """Retourne les demandes nécessitant l'intervention du responsable."""
+
+    return lister_demandes_a_traiter(
+        db=db,
+        utilisateur_id=utilisateur.id,
+        limite=limite,
+        decalage=decalage,
+    )
 
 
 @router.get(
@@ -172,20 +194,19 @@ def valider_demande(
         nouveau_statut=StatutDemande.APPROUVEE,
     )
 
-
 @router.patch("/{demande_id}/refuser", response_model=DemandeRead)
 def refuser_demande(
     demande_id: int,
+    donnees: DemandeRefus,
     db: Session = Depends(get_db),
     utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
-) -> DemandeRead:
-    """Refuse une demande en tant que responsable de son équipe."""
-
+):
     return changer_statut_demande(
         db=db,
         demande_id=demande_id,
         utilisateur_id=utilisateur.id,
         nouveau_statut=StatutDemande.REFUSEE,
+        commentaire=donnees.commentaire,
     )
 
 

@@ -1,6 +1,6 @@
 
 from fastapi import HTTPException, status
-from sqlalchemy import select,func
+from sqlalchemy import select,func, and_, or_
 from sqlalchemy.orm import Session
 
 from app.models.categorie import Categorie
@@ -16,6 +16,8 @@ from app.models.utilisateur import Utilisateur
 
 
 from app.models.historique_statut import HistoriqueStatut
+
+
 
 
 def creer_demande(
@@ -285,21 +287,21 @@ def changer_statut_demande(
     demande_id: int,
     utilisateur_id: int,
     nouveau_statut: StatutDemande,
+    commentaire: str | None = None,
 ) -> Demande:
-    """Permet au responsable de l'équipe de valider ou refuser une demande."""
 
-    if nouveau_statut not in (
+    if nouveau_statut not in [
         StatutDemande.APPROUVEE,
         StatutDemande.REFUSEE,
-    ):
+    ]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Statut non autorisé pour cette action.",
+            detail="Statut non autorisé.",
         )
 
     demande = db.get(Demande, demande_id)
 
-    if demande is None:
+    if not demande:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Demande introuvable.",
@@ -308,42 +310,55 @@ def changer_statut_demande(
     if demande.statut != StatutDemande.EN_ATTENTE:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Seule une demande en attente peut être validée ou refusée.",
+            detail="Cette demande a déjà été traitée.",
+        )
+
+    if demande.demandeur_id == utilisateur_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Vous ne pouvez pas traiter votre propre demande.",
         )
 
     demandeur = db.get(Utilisateur, demande.demandeur_id)
 
-    if demandeur is None or demandeur.equipe_id is None:
+    if not demandeur or not demandeur.equipe_id:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Le demandeur n'appartient à aucune équipe.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="L'équipe du demandeur est introuvable.",
         )
 
     equipe = db.get(Equipe, demandeur.equipe_id)
 
-    if equipe is None or equipe.responsable_id != utilisateur_id:
+    if not equipe or equipe.responsable_id != utilisateur_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Seul le responsable de l'équipe du demandeur peut effectuer cette action.",
+            detail="Vous n'êtes pas responsable de cette équipe.",
         )
+
+    if nouveau_statut == StatutDemande.REFUSEE:
+        commentaire_historique = (commentaire or "").strip()
+
+        if not commentaire_historique:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Le motif du refus est obligatoire.",
+            )
+    else:
+        commentaire_historique = "Validation de la demande."
 
     ancien_statut = demande.statut
     demande.statut = nouveau_statut
 
     historique = HistoriqueStatut(
+        demande_id=demande.id,
         ancien_statut=ancien_statut,
         nouveau_statut=nouveau_statut,
-        demande_id=demande.id,
-        commentaire="Validation de la demande." if nouveau_statut == StatutDemande.APPROUVEE else "Refus de la demande.",
+        commentaire=commentaire_historique,
     )
 
-    try:
-        db.add(historique)
-        db.commit()
-        db.refresh(demande)
-    except Exception:
-        db.rollback()
-        raise
+    db.add(historique)
+    db.commit()
+    db.refresh(demande)
 
     return demande
 
@@ -364,6 +379,12 @@ def demarrer_traitement_demande(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Demande introuvable.",
         )
+    
+    if demande.demandeur_id == utilisateur_id:
+      raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Vous ne pouvez pas traiter votre propre demande.",
+    )
 
     # 2. La demande doit avoir été approuvée
     if demande.statut != StatutDemande.APPROUVEE:
@@ -442,6 +463,11 @@ def terminer_etape_demande(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Demande introuvable.",
         )
+    if demande.demandeur_id == utilisateur_id:
+     raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Vous ne pouvez pas traiter votre propre demande.",
+    )
 
     if demande.statut != StatutDemande.EN_COURS:
         raise HTTPException(
@@ -554,3 +580,50 @@ def terminer_etape_demande(
         raise
 
     return demande
+
+
+
+def lister_demandes_a_traiter(
+    db: Session,
+    utilisateur_id: int,
+    limite: int = 20,
+    decalage: int = 0,
+) -> list[Demande]:
+    """Retourne les demandes sur lesquelles le responsable doit intervenir."""
+
+    demandes = db.scalars(
+        select(Demande)
+        .join(
+            Utilisateur,
+            Utilisateur.id == Demande.demandeur_id,
+        )
+        .outerjoin(
+            Equipe,
+            Equipe.id == Utilisateur.equipe_id,
+        )
+        .outerjoin(
+            Etape,
+            Etape.id == Demande.etape_courante_id,
+        )
+        .where(
+            Demande.demandeur_id != utilisateur_id,
+            or_(
+                and_(
+                    Demande.statut == StatutDemande.EN_ATTENTE,
+                    Equipe.responsable_id == utilisateur_id,
+                ),
+                and_(
+                    Demande.statut.in_([
+                        StatutDemande.APPROUVEE,
+                        StatutDemande.EN_COURS,
+                    ]),
+                    Etape.responsable_id == utilisateur_id,
+                ),
+            ),
+        )
+        .order_by(Demande.date_creation.desc())
+        .offset(decalage)
+        .limit(limite)
+    ).all()
+
+    return list(demandes)

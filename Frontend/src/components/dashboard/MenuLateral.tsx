@@ -1,8 +1,12 @@
 
 import type { ReactNode } from "react";
+import type { UtilisateurConnecte } from "../../services/auth";
 
 export type Menu =
   | "vue-ensemble"
+  | "nouvelle-demande"
+  | "mes-demandes"
+  | "demandes-a-traiter"
   | "utilisateurs"
   | "roles-equipes"
   | "workflows"
@@ -37,6 +41,36 @@ const sections: Section[] = [
             <rect x="14" y="3" width="7" height="7" rx="1.5" />
             <rect x="3" y="14" width="7" height="7" rx="1.5" />
             <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          </svg>
+        ),
+      },
+      {
+        id: "nouvelle-demande",
+        libelle: "Nouvelle demande",
+        icone: (
+          <svg {...proprietesIcone}>
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        ),
+      },
+      {
+        id: "mes-demandes",
+        libelle: "Mes demandes",
+        icone: (
+          <svg {...proprietesIcone}>
+            <rect x="4" y="3" width="16" height="18" rx="2" />
+            <path d="M8 8h8M8 12h8M8 16h5" />
+          </svg>
+        ),
+      },
+      {
+        id: "demandes-a-traiter",
+        libelle: "Demandes à traiter",
+        icone: (
+          <svg {...proprietesIcone}>
+            <path d="M9 11l2 2 4-4" />
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <path d="M8 17h8" />
           </svg>
         ),
       },
@@ -98,12 +132,46 @@ const sections: Section[] = [
 type Props = {
   menuActif: Menu;
   onChoisir: (menu: Menu) => void;
+  utilisateur: UtilisateurConnecte;
 };
 
-export default function MenuLateral({ menuActif, onChoisir }: Props) {
+export default function MenuLateral({
+  menuActif,
+  onChoisir,
+  utilisateur,
+}: Props) {
+  const role = utilisateur.role.nom.trim().toLowerCase();
+
+  const estAdministrateur = role === "administrateur";
+  const estResponsable = role === "responsable";
+
+  const sectionsAutorisees = sections
+    .map((section) => ({
+      ...section,
+      menus: section.menus.filter((menu) => {
+        if (menu.id === "demandes-a-traiter") {
+          return estAdministrateur || estResponsable;
+        }
+
+        if (
+          [
+            "utilisateurs",
+            "roles-equipes",
+            "workflows",
+            "categories",
+          ].includes(menu.id)
+        ) {
+          return estAdministrateur;
+        }
+
+        return true;
+      }),
+    }))
+    .filter((section) => section.menus.length > 0);
+
   return (
     <nav aria-label="Menu du dashboard">
-      {sections.map((section, index) => (
+      {sectionsAutorisees.map((section, index) => (
         <div
           key={section.titre}
           className={index > 0 ? "mt-3 border-t border-gray-100 pt-3" : ""}

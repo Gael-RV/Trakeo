@@ -8,6 +8,9 @@ import VueEnsemble from "../components/dashboard/VueEnsemble";
 import RolesEquipes from "../components/dashboard/RolesEquipes";
 import Workflows from "../components/dashboard/Workflows";
 import Categories from "../components/dashboard/Categories";
+import NouvelleDemande from "../components/dashboard/NouvelleDemande";
+import MesDemandes from "../components/dashboard/MesDemandes";
+import DemandesATraiter from "../components/dashboard/DemandesATraiter";
 
 import { useAuth } from "../contexts/AuthContext";
 import { usePhotoProfil } from "../hooks/usePhotoProfil";
@@ -24,6 +27,40 @@ export default function Dashboard() {
   const fermerProfil = useCallback(() => setProfilOuvert(false), []);
   const ouvrirMenuMobile = useCallback(() => setMenuMobileOuvert(true), []);
   const fermerMenuMobile = useCallback(() => setMenuMobileOuvert(false), []);
+
+  const role = utilisateur?.role.nom.trim().toLowerCase();
+
+  const estAdministrateur = role === "administrateur";
+  const estResponsable = role === "responsable";
+
+  const menuAutorise = useCallback(
+    (menu: Menu): boolean => {
+      if (menu === "demandes-a-traiter") {
+        return estAdministrateur || estResponsable;
+      }
+
+      if (
+        [
+          "utilisateurs",
+          "roles-equipes",
+          "workflows",
+          "categories",
+        ].includes(menu)
+      ) {
+        return estAdministrateur;
+      }
+
+      return true;
+    },
+    [estAdministrateur, estResponsable],
+  );
+
+  // Évite de conserver une page qui n'est plus autorisée
+  useEffect(() => {
+    if (!menuAutorise(menuActif)) {
+      setMenuActif("vue-ensemble");
+    }
+  }, [menuActif, menuAutorise]);
 
   // Gestion du menu mobile
   useEffect(() => {
@@ -57,6 +94,10 @@ export default function Dashboard() {
   }, [menuMobileOuvert]);
 
   function choisirMenu(menu: Menu) {
+    if (!menuAutorise(menu)) {
+      return;
+    }
+
     setMenuActif(menu);
     setMenuMobileOuvert(false);
     window.scrollTo({ top: 0 });
@@ -134,6 +175,7 @@ export default function Dashboard() {
             <MenuLateral
               menuActif={menuActif}
               onChoisir={choisirMenu}
+              utilisateur={utilisateur}
             />
           </div>
         </aside>
@@ -146,6 +188,7 @@ export default function Dashboard() {
           <MenuLateral
             menuActif={menuActif}
             onChoisir={choisirMenu}
+            utilisateur={utilisateur}
           />
         </aside>
 
@@ -158,13 +201,24 @@ export default function Dashboard() {
             />
           )}
 
-          {menuActif === "utilisateurs" && <Utilisateurs />}
+          {menuActif === "nouvelle-demande" && <NouvelleDemande />}
 
-          {menuActif === "roles-equipes" && <RolesEquipes />}
+          {menuActif === "mes-demandes" && <MesDemandes />}
 
-          {menuActif === "workflows" && <Workflows />}
+          {menuActif === "demandes-a-traiter" &&
+            menuAutorise("demandes-a-traiter") && <DemandesATraiter />}
 
-          {menuActif === "categories" && <Categories />}
+          {menuActif === "utilisateurs" &&
+            menuAutorise("utilisateurs") && <Utilisateurs />}
+
+          {menuActif === "roles-equipes" &&
+            menuAutorise("roles-equipes") && <RolesEquipes />}
+
+          {menuActif === "workflows" &&
+            menuAutorise("workflows") && <Workflows />}
+
+          {menuActif === "categories" &&
+            menuAutorise("categories") && <Categories />}
         </section>
       </div>
     </main>
