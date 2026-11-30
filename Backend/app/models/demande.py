@@ -1,3 +1,4 @@
+
 from datetime import datetime
 from enum import Enum as PythonEnum
 
@@ -57,9 +58,9 @@ class Demande(Base):
         server_default=text("'EN_ATTENTE'"),
     )
 
-    priorite: Mapped[int] = mapped_column(
+    priorite: Mapped[int | None] = mapped_column(
         Integer,
-        nullable=False,
+        nullable=True,
     )
 
     date_creation: Mapped[datetime] = mapped_column(
@@ -88,6 +89,12 @@ class Demande(Base):
         Integer,
         ForeignKey("categories.id", ondelete="RESTRICT"),
         nullable=False,
+    )
+
+    workflow_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("workflows.id", ondelete="RESTRICT"),
+        nullable=True,
     )
 
     etape_courante_id: Mapped[int | None] = mapped_column(

@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session
 from app.core.security import verifier_jeton_acces
 from app.db.session import get_db
 from app.models.utilisateur import Utilisateur
-
 from app.models.role import Role
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
@@ -47,10 +46,30 @@ def get_administrateur(
 
     role = db.get(Role, utilisateur.role_id)
 
-    if role is None or role.nom != "Administrateur":
+    if role is None or role.nom.strip().lower() != "administrateur":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Accès réservé aux administrateurs.",
+        )
+
+    return utilisateur
+
+
+def get_administrateur_ou_responsable(
+    utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
+    db: Session = Depends(get_db),
+) -> Utilisateur:
+    """Autorise les administrateurs et les responsables."""
+
+    role = db.get(Role, utilisateur.role_id)
+
+    if role is None or role.nom.strip().lower() not in (
+        "administrateur",
+        "responsable",
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accès réservé aux administrateurs et aux responsables.",
         )
 
     return utilisateur

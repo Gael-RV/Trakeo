@@ -1,8 +1,10 @@
-
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.routes.dependencies import get_administrateur
+from app.api.routes.dependencies import (
+    get_administrateur,
+    get_administrateur_ou_responsable,
+)
 from app.db.session import get_db
 from app.models.utilisateur import Utilisateur
 from app.schemas.workflow import (
@@ -13,6 +15,7 @@ from app.schemas.workflow import (
 from app.services.workflow_service import (
     creer_workflow,
     lister_workflows,
+    lister_workflows_actifs,
     obtenir_workflow,
     modifier_workflow,
     supprimer_workflow,
@@ -34,7 +37,7 @@ def creer(
     db: Session = Depends(get_db),
     administrateur: Utilisateur = Depends(get_administrateur),
 ) -> WorkflowRead:
-    """Crée un workflow."""
+    """Crée un workflow. Réservé aux administrateurs."""
 
     return creer_workflow(db, donnees)
 
@@ -44,9 +47,22 @@ def lister(
     db: Session = Depends(get_db),
     administrateur: Utilisateur = Depends(get_administrateur),
 ) -> list[WorkflowRead]:
-    """Liste les workflows."""
+    """Liste tous les workflows. Réservé aux administrateurs."""
 
     return lister_workflows(db)
+
+
+@router.get(
+    "/disponibles",
+    response_model=list[WorkflowRead],
+)
+def lister_disponibles(
+    db: Session = Depends(get_db),
+    utilisateur: Utilisateur = Depends(get_administrateur_ou_responsable),
+) -> list[WorkflowRead]:
+    """Liste les workflows actifs pour leur affectation aux demandes."""
+
+    return lister_workflows_actifs(db)
 
 
 @router.get("/{workflow_id}", response_model=WorkflowRead)
@@ -55,7 +71,7 @@ def obtenir(
     db: Session = Depends(get_db),
     administrateur: Utilisateur = Depends(get_administrateur),
 ) -> WorkflowRead:
-    """Récupère un workflow."""
+    """Récupère un workflow. Réservé aux administrateurs."""
 
     return obtenir_workflow(db, workflow_id)
 
@@ -67,7 +83,7 @@ def modifier(
     db: Session = Depends(get_db),
     administrateur: Utilisateur = Depends(get_administrateur),
 ) -> WorkflowRead:
-    """Modifie un workflow."""
+    """Modifie un workflow. Réservé aux administrateurs."""
 
     return modifier_workflow(db, workflow_id, donnees)
 
@@ -81,7 +97,8 @@ def supprimer(
     db: Session = Depends(get_db),
     administrateur: Utilisateur = Depends(get_administrateur),
 ) -> Response:
-    """Supprime un workflow."""
+    """Supprime un workflow. Réservé aux administrateurs."""
 
     supprimer_workflow(db, workflow_id)
+
     return Response(status_code=status.HTTP_204_NO_CONTENT)

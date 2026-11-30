@@ -1,23 +1,66 @@
 
 from fastapi import HTTPException, status
-from sqlalchemy import select,func, and_, or_
+from sqlalchemy import select, func, and_, or_
 from sqlalchemy.orm import Session
 
 from app.models.categorie import Categorie
 from app.models.demande import Demande, StatutDemande
 from app.models.etape import Etape
 from app.models.workflow import Workflow
-
-from app.schemas.demande import DemandeCreate, DemandeUpdate,DemandePrioriteUpdate
-
 from app.models.equipe import Equipe
 from app.models.utilisateur import Utilisateur
-
-
-
 from app.models.historique_statut import HistoriqueStatut
 
+from app.schemas.demande import (
+    DemandeCreate,
+    DemandeUpdate,
+    DemandeAffectationWorkflow,
+)
 
+
+def enrichir_demande(db: Session, demande: Demande) -> Demande:
+    """Ajoute les noms et informations lisibles à une demande."""
+
+    demandeur = db.get(Utilisateur, demande.demandeur_id)
+    categorie = db.get(Categorie, demande.categorie_id)
+
+    workflow = (
+        db.get(Workflow, demande.workflow_id)
+        if demande.workflow_id is not None
+        else None
+    )
+
+    etape = (
+        db.get(Etape, demande.etape_courante_id)
+        if demande.etape_courante_id is not None
+        else None
+    )
+
+    responsable = (
+        db.get(Utilisateur, etape.responsable_id)
+        if etape is not None and etape.responsable_id is not None
+        else None
+    )
+
+    demande.demandeur_nom = (
+        f"{demandeur.prenom} {demandeur.nom}"
+        if demandeur is not None
+        else None
+    )
+
+    demande.categorie_nom = categorie.nom if categorie else None
+    demande.workflow_nom = workflow.nom if workflow else None
+
+    demande.etape_courante_nom = etape.nom if etape else None
+    demande.etape_courante_ordre = etape.ordre if etape else None
+
+    demande.responsable_etape_nom = (
+        f"{responsable.prenom} {responsable.nom}"
+        if responsable is not None
+        else None
+    )
+
+    return demande
 
 
 def creer_demande(
@@ -25,9 +68,8 @@ def creer_demande(
     donnees: DemandeCreate,
     utilisateur_id: int,
 ) -> Demande:
-    """Crée une demande en respectant le workflow de sa catégorie."""
+    """Crée une demande sans lui affecter automatiquement un workflow."""
 
-    # 1. Vérifier la catégorie
     categorie = db.get(Categorie, donnees.categorie_id)
 
     if categorie is None:
@@ -42,48 +84,18 @@ def creer_demande(
             detail="Cette catégorie est désactivée.",
         )
 
-    # 2. Vérifier le workflow associé
-    if categorie.workflow_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cette catégorie ne possède aucun workflow.",
-        )
-
-    workflow = db.get(Workflow, categorie.workflow_id)
-
-    if workflow is None or not workflow.actif:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Le workflow associé est introuvable ou désactivé.",
-        )
-
-    # 3. Trouver la première étape du workflow
-    premiere_etape = db.scalar(
-        select(Etape)
-        .where(Etape.workflow_id == workflow.id)
-        .order_by(Etape.ordre.asc())
-        .limit(1)
-    )
-
-    if premiere_etape is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Ce workflow ne contient aucune étape.",
-        )
-
-    # 4. Préparer la demande
     demande = Demande(
         titre=donnees.titre,
         description=donnees.description,
-        priorite=2,
+        priorite=None,
         date_echeance=donnees.date_echeance,
         categorie_id=categorie.id,
         demandeur_id=utilisateur_id,
         statut=StatutDemande.EN_ATTENTE,
-        etape_courante_id=premiere_etape.id,
+        workflow_id=None,
+        etape_courante_id=None,
     )
 
-    # 5. Enregistrer dans PostgreSQL
     try:
         db.add(demande)
         db.flush()
@@ -94,16 +106,16 @@ def creer_demande(
             demande_id=demande.id,
             commentaire="Création de la demande.",
         )
-        db.add(historique)
 
+        db.add(historique)
         db.commit()
         db.refresh(demande)
 
     except Exception:
         db.rollback()
         raise
-    
-    return demande
+
+    return enrichir_demande(db, demande)
 
 
 def lister_demandes_utilisateur(
@@ -122,8 +134,10 @@ def lister_demandes_utilisateur(
         .limit(limite)
     ).all()
 
-    return list(demandes)
-
+    return [
+        enrichir_demande(db, demande)
+        for demande in demandes
+    ]
 
 
 def obtenir_demande_utilisateur(
@@ -146,8 +160,7 @@ def obtenir_demande_utilisateur(
             detail="Demande introuvable.",
         )
 
-    return demande
-
+    return enrichir_demande(db, demande)
 
 
 def modifier_demande_utilisateur(
@@ -174,7 +187,10 @@ def modifier_demande_utilisateur(
     if demande.statut != StatutDemande.EN_ATTENTE:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cette demande ne peut plus être modifiée car son traitement a commencé.",
+            detail=(
+                "Cette demande ne peut plus être modifiée "
+                "car son traitement a commencé."
+            ),
         )
 
     modifications = donnees.model_dump(exclude_unset=True)
@@ -185,12 +201,12 @@ def modifier_demande_utilisateur(
     try:
         db.commit()
         db.refresh(demande)
+
     except Exception:
         db.rollback()
         raise
 
-    return demande
-
+    return enrichir_demande(db, demande)
 
 
 def annuler_demande_utilisateur(
@@ -223,85 +239,42 @@ def annuler_demande_utilisateur(
     demande.statut = StatutDemande.ANNULEE
 
     historique = HistoriqueStatut(
-     ancien_statut=ancien_statut,
-     nouveau_statut=demande.statut,
-     demande_id=demande.id,
-     commentaire="Annulation de la demande par son demandeur.",
+        ancien_statut=ancien_statut,
+        nouveau_statut=demande.statut,
+        demande_id=demande.id,
+        commentaire="Annulation de la demande par son demandeur.",
     )
-    db.add(historique)
 
     try:
+        db.add(historique)
         db.commit()
         db.refresh(demande)
+
     except Exception:
         db.rollback()
         raise
 
-    return demande
+    return enrichir_demande(db, demande)
 
-def modifier_priorite_demande(
+
+def affecter_workflow_demande(
     db: Session,
     demande_id: int,
     utilisateur_id: int,
-    donnees: DemandePrioriteUpdate,
+    donnees: DemandeAffectationWorkflow,
 ) -> Demande:
-    """Modifie la priorité si l'utilisateur est le responsable de l'équipe du demandeur."""
+    """
+    Affecte un workflow et une priorité à une demande.
+    Seul le responsable de l'équipe du demandeur peut effectuer cette action.
+    """
 
-    demande = db.get(Demande, demande_id)
+    demande = db.scalar(
+        select(Demande)
+        .where(Demande.id == demande_id)
+        .with_for_update()
+    )
 
     if demande is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Demande introuvable.",
-        )
-
-    demandeur = db.get(Utilisateur, demande.demandeur_id)
-
-    if demandeur is None or demandeur.equipe_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Le demandeur n'appartient à aucune équipe.",
-        )
-
-    equipe = db.get(Equipe, demandeur.equipe_id)
-
-    if equipe is None or equipe.responsable_id != utilisateur_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Seul le responsable de l'équipe du demandeur peut modifier la priorité.",
-        )
-
-    demande.priorite = donnees.priorite
-
-    try:
-        db.commit()
-        db.refresh(demande)
-    except Exception:
-        db.rollback()
-        raise
-
-    return demande
-
-def changer_statut_demande(
-    db: Session,
-    demande_id: int,
-    utilisateur_id: int,
-    nouveau_statut: StatutDemande,
-    commentaire: str | None = None,
-) -> Demande:
-
-    if nouveau_statut not in [
-        StatutDemande.APPROUVEE,
-        StatutDemande.REFUSEE,
-    ]:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Statut non autorisé.",
-        )
-
-    demande = db.get(Demande, demande_id)
-
-    if not demande:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Demande introuvable.",
@@ -321,7 +294,7 @@ def changer_statut_demande(
 
     demandeur = db.get(Utilisateur, demande.demandeur_id)
 
-    if not demandeur or not demandeur.equipe_id:
+    if demandeur is None or demandeur.equipe_id is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="L'équipe du demandeur est introuvable.",
@@ -329,39 +302,174 @@ def changer_statut_demande(
 
     equipe = db.get(Equipe, demandeur.equipe_id)
 
-    if not equipe or equipe.responsable_id != utilisateur_id:
+    if equipe is None or equipe.responsable_id != utilisateur_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Vous n'êtes pas responsable de cette équipe.",
         )
 
-    if nouveau_statut == StatutDemande.REFUSEE:
-        commentaire_historique = (commentaire or "").strip()
+    workflow = db.get(Workflow, donnees.workflow_id)
 
-        if not commentaire_historique:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Le motif du refus est obligatoire.",
-            )
-    else:
-        commentaire_historique = "Validation de la demande."
+    if workflow is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workflow introuvable.",
+        )
+
+    if not workflow.actif:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ce workflow est désactivé.",
+        )
+
+    premiere_etape = db.scalar(
+        select(Etape)
+        .where(Etape.workflow_id == workflow.id)
+        .order_by(Etape.ordre.asc())
+        .limit(1)
+    )
+
+    if premiere_etape is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ce workflow ne contient aucune étape.",
+        )
+
+    if premiere_etape.responsable_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "La première étape n'a aucun responsable. "
+                "Contactez l'administrateur."
+            ),
+        )
+
+    responsable = db.get(Utilisateur, premiere_etape.responsable_id)
+
+    if responsable is None or not responsable.actif:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Le responsable de la première étape est introuvable "
+                "ou désactivé."
+            ),
+        )
 
     ancien_statut = demande.statut
-    demande.statut = nouveau_statut
+
+    demande.workflow_id = workflow.id
+    demande.etape_courante_id = premiere_etape.id
+    demande.priorite = donnees.priorite
+    demande.statut = StatutDemande.APPROUVEE
+
+    historique = HistoriqueStatut(
+        ancien_statut=ancien_statut,
+        nouveau_statut=demande.statut,
+        demande_id=demande.id,
+        commentaire=(
+            f"Demande approuvée. Workflow « {workflow.nom} » affecté. "
+            f"Priorité définie à {donnees.priorite}."
+        ),
+    )
+
+    try:
+        db.add(historique)
+        db.commit()
+        db.refresh(demande)
+
+    except Exception:
+        db.rollback()
+        raise
+
+    return enrichir_demande(db, demande)
+
+
+def changer_statut_demande(
+    db: Session,
+    demande_id: int,
+    utilisateur_id: int,
+    nouveau_statut: StatutDemande,
+    commentaire: str | None = None,
+) -> Demande:
+    """Permet au responsable d'équipe de refuser une demande en attente."""
+
+    if nouveau_statut != StatutDemande.REFUSEE:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Pour approuver une demande, utilisez "
+                "l'affectation d'un workflow."
+            ),
+        )
+
+    demande = db.scalar(
+        select(Demande)
+        .where(Demande.id == demande_id)
+        .with_for_update()
+    )
+
+    if demande is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Demande introuvable.",
+        )
+
+    if demande.statut != StatutDemande.EN_ATTENTE:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cette demande a déjà été traitée.",
+        )
+
+    if demande.demandeur_id == utilisateur_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Vous ne pouvez pas traiter votre propre demande.",
+        )
+
+    demandeur = db.get(Utilisateur, demande.demandeur_id)
+
+    if demandeur is None or demandeur.equipe_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="L'équipe du demandeur est introuvable.",
+        )
+
+    equipe = db.get(Equipe, demandeur.equipe_id)
+
+    if equipe is None or equipe.responsable_id != utilisateur_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Vous n'êtes pas responsable de cette équipe.",
+        )
+
+    commentaire_historique = (commentaire or "").strip()
+
+    if not commentaire_historique:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Le motif du refus est obligatoire.",
+        )
+
+    ancien_statut = demande.statut
+    demande.statut = StatutDemande.REFUSEE
 
     historique = HistoriqueStatut(
         demande_id=demande.id,
         ancien_statut=ancien_statut,
-        nouveau_statut=nouveau_statut,
+        nouveau_statut=demande.statut,
         commentaire=commentaire_historique,
     )
 
-    db.add(historique)
-    db.commit()
-    db.refresh(demande)
+    try:
+        db.add(historique)
+        db.commit()
+        db.refresh(demande)
 
-    return demande
+    except Exception:
+        db.rollback()
+        raise
 
+    return enrichir_demande(db, demande)
 
 
 def demarrer_traitement_demande(
@@ -369,9 +477,8 @@ def demarrer_traitement_demande(
     demande_id: int,
     utilisateur_id: int,
 ) -> Demande:
-    """Démarre le traitement si l'utilisateur est responsable de l'étape courante."""
+    """Démarre le traitement si l'utilisateur est responsable de la première étape."""
 
-    # 1. Vérifier que la demande existe
     demande = db.get(Demande, demande_id)
 
     if demande is None:
@@ -379,25 +486,23 @@ def demarrer_traitement_demande(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Demande introuvable.",
         )
-    
-    if demande.demandeur_id == utilisateur_id:
-      raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="Vous ne pouvez pas traiter votre propre demande.",
-    )
 
-    # 2. La demande doit avoir été approuvée
+    if demande.demandeur_id == utilisateur_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Vous ne pouvez pas traiter votre propre demande.",
+        )
+
     if demande.statut != StatutDemande.APPROUVEE:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Seule une demande approuvée peut être démarrée.",
         )
 
-    # 3. Vérifier l'étape courante
-    if demande.etape_courante_id is None:
+    if demande.workflow_id is None or demande.etape_courante_id is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cette demande ne possède aucune étape courante.",
+            detail="Cette demande ne possède pas de workflow ou d'étape.",
         )
 
     etape = db.get(Etape, demande.etape_courante_id)
@@ -408,14 +513,34 @@ def demarrer_traitement_demande(
             detail="Étape courante introuvable.",
         )
 
-    # 4. Vérifier le responsable assigné
+    if etape.workflow_id != demande.workflow_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="L'étape courante ne correspond pas au workflow affecté.",
+        )
+
+    premiere_etape_id = db.scalar(
+        select(Etape.id)
+        .where(Etape.workflow_id == demande.workflow_id)
+        .order_by(Etape.ordre.asc())
+        .limit(1)
+    )
+
+    if etape.id != premiere_etape_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Seule la première étape nécessite un démarrage explicite.",
+        )
+
     if etape.responsable_id != utilisateur_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Seul le responsable assigné à cette étape peut démarrer le traitement.",
+            detail=(
+                "Seul le responsable assigné à cette étape "
+                "peut démarrer le traitement."
+            ),
         )
 
-    # 5. Vérifier que le responsable est toujours actif
     responsable = db.get(Utilisateur, utilisateur_id)
 
     if responsable is None or not responsable.actif:
@@ -424,7 +549,6 @@ def demarrer_traitement_demande(
             detail="Le responsable est introuvable ou désactivé.",
         )
 
-    # 6. Démarrer le traitement et enregistrer l'historique
     ancien_statut = demande.statut
     demande.statut = StatutDemande.EN_COURS
 
@@ -432,20 +556,22 @@ def demarrer_traitement_demande(
         ancien_statut=ancien_statut,
         nouveau_statut=demande.statut,
         demande_id=demande.id,
-        commentaire="Démarrage du traitement par le responsable de l'étape.",
+        commentaire=(
+            "Démarrage du traitement par le responsable "
+            "de la première étape."
+        ),
     )
 
     try:
         db.add(historique)
         db.commit()
         db.refresh(demande)
+
     except Exception:
         db.rollback()
         raise
 
-    return demande
-
-
+    return enrichir_demande(db, demande)
 
 
 def terminer_etape_demande(
@@ -455,19 +581,23 @@ def terminer_etape_demande(
 ) -> Demande:
     """Termine l'étape courante et passe à la suivante ou clôture la demande."""
 
-    # 1. Vérifier la demande
-    demande = db.get(Demande, demande_id)
+    demande = db.scalar(
+        select(Demande)
+        .where(Demande.id == demande_id)
+        .with_for_update()
+    )
 
     if demande is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Demande introuvable.",
         )
+
     if demande.demandeur_id == utilisateur_id:
-     raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="Vous ne pouvez pas traiter votre propre demande.",
-    )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Vous ne pouvez pas traiter votre propre demande.",
+        )
 
     if demande.statut != StatutDemande.EN_COURS:
         raise HTTPException(
@@ -475,11 +605,10 @@ def terminer_etape_demande(
             detail="Seule une demande en cours de traitement peut avancer.",
         )
 
-    # 2. Vérifier l'étape courante
-    if demande.etape_courante_id is None:
+    if demande.workflow_id is None or demande.etape_courante_id is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cette demande ne possède aucune étape courante.",
+            detail="Cette demande ne possède pas de workflow ou d'étape courante.",
         )
 
     etape = db.get(Etape, demande.etape_courante_id)
@@ -490,7 +619,12 @@ def terminer_etape_demande(
             detail="Étape courante introuvable.",
         )
 
-    # 3. Exiger un responsable assigné
+    if etape.workflow_id != demande.workflow_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="L'étape courante ne correspond pas au workflow affecté.",
+        )
+
     if etape.responsable_id is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -511,31 +645,31 @@ def terminer_etape_demande(
             detail="Le responsable est introuvable ou désactivé.",
         )
 
-    # 4. Rechercher l'étape suivante dans le même workflow
+    # Recherche de la prochaine étape selon son ordre,
+    # et non selon son identifiant.
     etape_suivante = db.scalar(
         select(Etape)
         .where(
-            Etape.workflow_id == etape.workflow_id,
+            Etape.workflow_id == demande.workflow_id,
             Etape.ordre > etape.ordre,
         )
         .order_by(Etape.ordre.asc())
         .limit(1)
     )
 
-    # 5. Avancer ou clôturer la demande
     ancien_statut = demande.statut
 
     if etape_suivante is not None:
+
         if etape_suivante.responsable_id is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
                     "L'étape suivante n'a aucun responsable. "
-                    "Contactez l'administrateur avant de terminer cette étape."
+                    "Contactez l'administrateur."
                 ),
             )
 
-        # Vérifier que le responsable suivant existe et que son compte est actif
         responsable_suivant = db.get(
             Utilisateur,
             etape_suivante.responsable_id,
@@ -551,17 +685,24 @@ def terminer_etape_demande(
             )
 
         demande.etape_courante_id = etape_suivante.id
+
         commentaire = (
             f"Étape « {etape.nom} » terminée. "
             f"Passage à l'étape « {etape_suivante.nom} »."
         )
+
+        # Le statut reste EN_COURS.
+        # Le responsable suivant peut terminer directement son étape.
+
     else:
         demande.statut = StatutDemande.CLOTUREE
         demande.date_cloture = db.scalar(
             select(func.current_timestamp())
         )
+
         commentaire = (
-            f"Dernière étape « {etape.nom} » terminée. Demande clôturée."
+            f"Dernière étape « {etape.nom} » terminée. "
+            "Demande clôturée."
         )
 
     historique = HistoriqueStatut(
@@ -575,12 +716,12 @@ def terminer_etape_demande(
         db.add(historique)
         db.commit()
         db.refresh(demande)
+
     except Exception:
         db.rollback()
         raise
 
-    return demande
-
+    return enrichir_demande(db, demande)
 
 
 def lister_demandes_a_traiter(
@@ -589,7 +730,7 @@ def lister_demandes_a_traiter(
     limite: int = 20,
     decalage: int = 0,
 ) -> list[Demande]:
-    """Retourne les demandes sur lesquelles le responsable doit intervenir."""
+    """Retourne les demandes sur lesquelles l'utilisateur doit intervenir."""
 
     demandes = db.scalars(
         select(Demande)
@@ -626,4 +767,7 @@ def lister_demandes_a_traiter(
         .limit(limite)
     ).all()
 
-    return list(demandes)
+    return [
+        enrichir_demande(db, demande)
+        for demande in demandes
+    ]

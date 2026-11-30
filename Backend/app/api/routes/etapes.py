@@ -1,14 +1,17 @@
-
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.routes.dependencies import get_administrateur
+from app.api.routes.dependencies import (
+    get_administrateur,
+    get_administrateur_ou_responsable,
+)
 from app.db.session import get_db
 from app.models.utilisateur import Utilisateur
 from app.schemas.etape import EtapeCreate, EtapeRead, EtapeUpdate
 from app.services.etape_service import (
     creer_etape,
     lister_etapes,
+    lister_etapes_workflow_actif,
     obtenir_etape,
     modifier_etape,
     supprimer_etape,
@@ -44,9 +47,23 @@ def lister(
     db: Session = Depends(get_db),
     administrateur: Utilisateur = Depends(get_administrateur),
 ) -> list[EtapeRead]:
-    """Liste les étapes d'un workflow."""
+    """Liste toutes les étapes d'un workflow. Réservé aux administrateurs."""
 
     return lister_etapes(db, workflow_id)
+
+
+@router.get(
+    "/workflow/{workflow_id}/disponibles",
+    response_model=list[EtapeRead],
+)
+def lister_disponibles(
+    workflow_id: int,
+    db: Session = Depends(get_db),
+    utilisateur: Utilisateur = Depends(get_administrateur_ou_responsable),
+) -> list[EtapeRead]:
+    """Consulte les étapes d'un workflow actif."""
+
+    return lister_etapes_workflow_actif(db, workflow_id)
 
 
 @router.get(
@@ -58,7 +75,7 @@ def obtenir(
     db: Session = Depends(get_db),
     administrateur: Utilisateur = Depends(get_administrateur),
 ) -> EtapeRead:
-    """Récupère une étape par son identifiant."""
+    """Récupère une étape. Réservé aux administrateurs."""
 
     return obtenir_etape(db, etape_id)
 
@@ -90,4 +107,5 @@ def supprimer(
     """Supprime une étape. Réservé aux administrateurs."""
 
     supprimer_etape(db, etape_id)
+
     return Response(status_code=status.HTTP_204_NO_CONTENT)

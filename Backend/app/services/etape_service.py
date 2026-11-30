@@ -1,4 +1,3 @@
-
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -6,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.models.etape import Etape
 from app.models.workflow import Workflow
 from app.models.utilisateur import Utilisateur
-from app.models.demande import Demande
+from app.models.demande import Demande, StatutDemande
 from app.schemas.etape import EtapeCreate, EtapeUpdate
 
 
@@ -62,11 +61,41 @@ def verifier_responsable(
         )
 
 
+def verifier_workflow_non_utilise(
+    db: Session,
+    workflow_id: int,
+) -> None:
+    """Protège les étapes d'un workflow utilisé par une demande en cours."""
+
+    requete = (
+        select(Demande.id)
+        .where(
+            Demande.workflow_id == workflow_id,
+            Demande.statut.in_([
+                StatutDemande.APPROUVEE,
+                StatutDemande.EN_COURS,
+            ]),
+        )
+        .limit(1)
+    )
+
+    demande_existante = db.scalar(requete)
+
+    if demande_existante is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Impossible de modifier les étapes : "
+                "ce workflow est utilisé par une demande en cours de traitement."
+            ),
+        )
+
+
 def creer_etape(
     db: Session,
     donnees: EtapeCreate,
 ) -> Etape:
-    """Crée une étape dans un workflow actif."""
+    """Crée une étape dans un workflow actif et non utilisé."""
 
     workflow = db.get(Workflow, donnees.workflow_id)
 
@@ -82,6 +111,7 @@ def creer_etape(
             detail="Impossible d'ajouter une étape à un workflow désactivé.",
         )
 
+    verifier_workflow_non_utilise(db, donnees.workflow_id)
     verifier_responsable(db, donnees.responsable_id)
 
     verifier_ordre_unique(
@@ -127,6 +157,29 @@ def lister_etapes(
     return list(db.scalars(requete).all())
 
 
+def lister_etapes_workflow_actif(
+    db: Session,
+    workflow_id: int,
+) -> list[Etape]:
+    """Retourne les étapes uniquement si le workflow est actif."""
+
+    workflow = db.get(Workflow, workflow_id)
+
+    if workflow is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workflow introuvable.",
+        )
+
+    if not workflow.actif:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ce workflow n'est pas actif.",
+        )
+
+    return lister_etapes(db, workflow_id)
+
+
 def obtenir_etape(
     db: Session,
     etape_id: int,
@@ -149,7 +202,7 @@ def modifier_etape(
     etape_id: int,
     donnees: EtapeUpdate,
 ) -> Etape:
-    """Modifie les informations d'une étape existante."""
+    """Modifie une étape uniquement si son workflow n'est pas utilisé."""
 
     etape = obtenir_etape(db, etape_id)
 
@@ -161,14 +214,14 @@ def modifier_etape(
             detail="Aucune modification fournie.",
         )
 
-    # Vérifier le responsable uniquement si le champ est modifié.
+    verifier_workflow_non_utilise(db, etape.workflow_id)
+
     if "responsable_id" in modifications:
         verifier_responsable(
             db,
             modifications["responsable_id"],
         )
 
-    # Vérifier que le nom n'est pas vide.
     if "nom" in modifications:
         nom = modifications["nom"]
 
@@ -180,7 +233,6 @@ def modifier_etape(
 
         modifications["nom"] = nom.strip()
 
-    # Vérifier l'ordre uniquement s'il est modifié.
     if "ordre" in modifications:
         verifier_ordre_unique(
             db,
@@ -207,11 +259,12 @@ def supprimer_etape(
     db: Session,
     etape_id: int,
 ) -> None:
-    """Supprime une étape uniquement si aucune demande ne l'utilise."""
+    """Supprime une étape uniquement si son workflow n'est pas utilisé."""
 
     etape = obtenir_etape(db, etape_id)
 
-    # Vérifier si une demande utilise cette étape.
+    verifier_workflow_non_utilise(db, etape.workflow_id)
+
     requete = (
         select(Demande.id)
         .where(Demande.etape_courante_id == etape_id)

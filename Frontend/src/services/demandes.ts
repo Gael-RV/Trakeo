@@ -18,13 +18,25 @@ export type Demande = {
   titre: string;
   description: string;
   statut: StatutDemande;
-  priorite: number;
+  priorite: number | null;
   date_creation: string;
   date_echeance: string | null;
   date_cloture: string | null;
+
   demandeur_id: number;
+  demandeur_nom: string | null;
+
   categorie_id: number;
+  categorie_nom: string | null;
+
+  workflow_id: number | null;
+  workflow_nom: string | null;
+
   etape_courante_id: number | null;
+  etape_courante_nom: string | null;
+  etape_courante_ordre: number | null;
+
+  responsable_etape_nom: string | null;
 };
 
 export type DemandeCreate = {
@@ -32,6 +44,26 @@ export type DemandeCreate = {
   description: string;
   date_echeance?: string | null;
   categorie_id: number;
+};
+
+export type Workflow = {
+  id: number;
+  nom: string;
+  actif: boolean;
+};
+
+export type Etape = {
+  id: number;
+  ordre: number;
+  nom: string;
+  delai_max_heures: number | null;
+  workflow_id: number;
+  responsable_id: number | null;
+};
+
+export type DemandeAffectationWorkflow = {
+  workflow_id: number;
+  priorite: number;
 };
 
 // ======================================
@@ -95,19 +127,16 @@ async function requeteAPI<T>(
 // DEMANDES
 // ======================================
 
-// Lister les demandes de l'utilisateur connecté
 export async function listerDemandes(): Promise<Demande[]> {
   return requeteAPI<Demande[]>("/demandes/");
 }
 
-// Consulter une demande
 export async function obtenirDemande(
   demandeId: number,
 ): Promise<Demande> {
   return requeteAPI<Demande>(`/demandes/${demandeId}`);
 }
 
-// Créer une demande
 export async function creerDemande(
   donnees: DemandeCreate,
 ): Promise<Demande> {
@@ -117,76 +146,85 @@ export async function creerDemande(
   });
 }
 
-
-
-// Annuler une demande en attente
 export async function annulerDemande(
-    demandeId: number,
-  ): Promise<Demande> {
-    return requeteAPI<Demande>(
-      `/demandes/${demandeId}/annuler`,
-      {
-        method: "PATCH",
-      },
-    );
-  }
+  demandeId: number,
+): Promise<Demande> {
+  return requeteAPI<Demande>(
+    `/demandes/${demandeId}/annuler`,
+    {
+      method: "PATCH",
+    },
+  );
+}
 
-  
+// ======================================
+// WORKFLOWS ET ÉTAPES
+// ======================================
+
+export async function listerWorkflowsDisponibles(): Promise<Workflow[]> {
+  return requeteAPI<Workflow[]>("/workflows/disponibles");
+}
+
+export async function listerEtapesWorkflow(
+  workflowId: number,
+): Promise<Etape[]> {
+  return requeteAPI<Etape[]>(
+    `/etapes/workflow/${workflowId}/disponibles`,
+  );
+}
+
 // ======================================
 // TRAITEMENT DES DEMANDES - RESPONSABLE
 // ======================================
 
-// Lister les demandes à traiter par le responsable
 export async function listerDemandesATraiter(): Promise<Demande[]> {
-    return requeteAPI<Demande[]>("/demandes/a-traiter");
-  }
-  
-  // Valider une demande
-  export async function validerDemande(
-    demandeId: number,
-  ): Promise<Demande> {
-    return requeteAPI<Demande>(
-      `/demandes/${demandeId}/valider`,
-      {
-        method: "PATCH",
-      },
-    );
-  }
-  
-  // Refuser une demande avec un motif
-  export async function refuserDemande(
-    demandeId: number,
-    commentaire: string,
-  ): Promise<Demande> {
-    return requeteAPI<Demande>(
-      `/demandes/${demandeId}/refuser`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ commentaire }),
-      },
-    );
-  }
-  
-  // Démarrer le traitement d'une étape
-  export async function demarrerTraitement(
-    demandeId: number,
-  ): Promise<Demande> {
-    return requeteAPI<Demande>(
-      `/demandes/${demandeId}/demarrer`,
-      {
-        method: "PATCH",
-      },
-    );
-  }
-  
-  // Terminer l'étape actuelle
-  export async function terminerEtape(
-    demandeId: number,
-  ): Promise<Demande> {
-    return requeteAPI<Demande>(
-      `/demandes/${demandeId}/terminer-etape`,
-      {
-        method: "PATCH",
-      },
-    );
-  }
+  return requeteAPI<Demande[]>("/demandes/a-traiter");
+}
+
+export async function affecterWorkflowDemande(
+  demandeId: number,
+  donnees: DemandeAffectationWorkflow,
+): Promise<Demande> {
+  return requeteAPI<Demande>(
+    `/demandes/${demandeId}/affecter-workflow`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(donnees),
+    },
+  );
+}
+
+export async function refuserDemande(
+  demandeId: number,
+  commentaire: string,
+): Promise<Demande> {
+  return requeteAPI<Demande>(
+    `/demandes/${demandeId}/refuser`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ commentaire }),
+    },
+  );
+}
+
+export async function demarrerTraitement(
+  demandeId: number,
+): Promise<Demande> {
+  return requeteAPI<Demande>(
+    `/demandes/${demandeId}/demarrer`,
+    {
+      method: "PATCH",
+    },
+  );
+}
+
+export async function terminerEtape(
+  demandeId: number,
+): Promise<Demande> {
+  return requeteAPI<Demande>(
+    `/demandes/${demandeId}/terminer-etape`,
+    {
+      method: "PATCH",
+    },
+  );
+}

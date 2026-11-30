@@ -1,25 +1,33 @@
 
-from fastapi import APIRouter, Depends, status,Query
+from fastapi import APIRouter, Depends, status, Query
 from sqlalchemy.orm import Session
 
 from app.api.routes.dependencies import get_utilisateur_connecte
 from app.db.session import get_db
+
 from app.models.utilisateur import Utilisateur
-from app.schemas.demande import DemandeCreate, DemandeRead,DemandeUpdate,DemandePrioriteUpdate,DemandeRefus
+from app.models.demande import StatutDemande
+
+from app.schemas.demande import (
+    DemandeCreate,
+    DemandeRead,
+    DemandeUpdate,
+    DemandeAffectationWorkflow,
+    DemandeRefus,
+)
+
 from app.services.demande_service import (
     creer_demande,
     lister_demandes_utilisateur,
     obtenir_demande_utilisateur,
     modifier_demande_utilisateur,
-    demarrer_traitement_demande,
     annuler_demande_utilisateur,
-    modifier_priorite_demande,
+    affecter_workflow_demande,
     changer_statut_demande,
+    demarrer_traitement_demande,
     terminer_etape_demande,
     lister_demandes_a_traiter,
 )
-
-from app.models.demande import StatutDemande
 
 
 router = APIRouter(
@@ -40,14 +48,11 @@ def creer_demande_route(
 ) -> DemandeRead:
     """Crée une demande pour l'utilisateur connecté."""
 
-    demande = creer_demande(
+    return creer_demande(
         db=db,
         donnees=donnees,
         utilisateur_id=utilisateur.id,
     )
-
-    return demande
-
 
 
 @router.get(
@@ -62,15 +67,12 @@ def lister_mes_demandes(
 ) -> list[DemandeRead]:
     """Retourne les demandes de l'utilisateur connecté."""
 
-    demandes = lister_demandes_utilisateur(
+    return lister_demandes_utilisateur(
         db=db,
         utilisateur_id=utilisateur.id,
         limite=limite,
         decalage=decalage,
-        
     )
-
-    return demandes
 
 
 @router.get(
@@ -83,7 +85,7 @@ def lister_mes_demandes_a_traiter(
     db: Session = Depends(get_db),
     utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
 ) -> list[DemandeRead]:
-    """Retourne les demandes nécessitant l'intervention du responsable."""
+    """Retourne les demandes nécessitant l'intervention de l'utilisateur."""
 
     return lister_demandes_a_traiter(
         db=db,
@@ -104,14 +106,11 @@ def obtenir_ma_demande(
 ) -> DemandeRead:
     """Retourne le détail d'une demande de l'utilisateur connecté."""
 
-    demande = obtenir_demande_utilisateur(
+    return obtenir_demande_utilisateur(
         db=db,
         demande_id=demande_id,
         utilisateur_id=utilisateur.id,
     )
-
-    return demande
-
 
 
 @router.patch(
@@ -126,15 +125,12 @@ def modifier_ma_demande(
 ) -> DemandeRead:
     """Modifie une demande encore en attente."""
 
-    demande = modifier_demande_utilisateur(
+    return modifier_demande_utilisateur(
         db=db,
         demande_id=demande_id,
         utilisateur_id=utilisateur.id,
         donnees=donnees,
     )
-
-    return demande
-
 
 
 @router.patch(
@@ -146,61 +142,50 @@ def annuler_ma_demande(
     db: Session = Depends(get_db),
     utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
 ) -> DemandeRead:
-    """Annule une demande en attente appartenant à l'utilisateur connecté."""
+    """Annule une demande en attente."""
 
-    demande = annuler_demande_utilisateur(
+    return annuler_demande_utilisateur(
         db=db,
         demande_id=demande_id,
         utilisateur_id=utilisateur.id,
     )
 
-    return demande
-
-
 
 @router.patch(
-    "/{demande_id}/priorite",
+    "/{demande_id}/affecter-workflow",
     response_model=DemandeRead,
 )
-def modifier_priorite(
+def affecter_workflow(
     demande_id: int,
-    donnees: DemandePrioriteUpdate,
+    donnees: DemandeAffectationWorkflow,
     db: Session = Depends(get_db),
     utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
 ) -> DemandeRead:
-    """Modifie la priorité d'une demande en tant que responsable de son équipe."""
+    """
+    Affecte un workflow et une priorité à une demande.
+    Action réservée au responsable de l'équipe du demandeur.
+    """
 
-    demande = modifier_priorite_demande(
+    return affecter_workflow_demande(
         db=db,
         demande_id=demande_id,
         utilisateur_id=utilisateur.id,
         donnees=donnees,
     )
 
-    return demande
 
-@router.patch("/{demande_id}/valider", response_model=DemandeRead)
-def valider_demande(
-    demande_id: int,
-    db: Session = Depends(get_db),
-    utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
-) -> DemandeRead:
-    """Valide une demande en tant que responsable de son équipe."""
-
-    return changer_statut_demande(
-        db=db,
-        demande_id=demande_id,
-        utilisateur_id=utilisateur.id,
-        nouveau_statut=StatutDemande.APPROUVEE,
-    )
-
-@router.patch("/{demande_id}/refuser", response_model=DemandeRead)
+@router.patch(
+    "/{demande_id}/refuser",
+    response_model=DemandeRead,
+)
 def refuser_demande(
     demande_id: int,
     donnees: DemandeRefus,
     db: Session = Depends(get_db),
     utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
-):
+) -> DemandeRead:
+    """Refuse une demande en attente."""
+
     return changer_statut_demande(
         db=db,
         demande_id=demande_id,
@@ -218,8 +203,9 @@ def demarrer_traitement(
     demande_id: int,
     db: Session = Depends(get_db),
     utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
-):
-    """Démarre le traitement d'une demande approuvée."""
+) -> DemandeRead:
+    """Démarre le traitement de la première étape."""
+
     return demarrer_traitement_demande(
         db=db,
         demande_id=demande_id,
@@ -235,8 +221,9 @@ def terminer_etape(
     demande_id: int,
     db: Session = Depends(get_db),
     utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
-):
-    """Termine l'étape courante d'une demande."""
+) -> DemandeRead:
+    """Termine l'étape courante et active la suivante."""
+
     return terminer_etape_demande(
         db=db,
         demande_id=demande_id,

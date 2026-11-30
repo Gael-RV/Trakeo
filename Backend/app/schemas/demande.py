@@ -39,13 +39,25 @@ class DemandeRead(BaseModel):
     titre: str
     description: str
     statut: StatutDemande
-    priorite: int
+    priorite: int | None
     date_creation: datetime
     date_echeance: datetime | None
     date_cloture: datetime | None
+
     demandeur_id: int
+    demandeur_nom: str | None = None
+
     categorie_id: int
+    categorie_nom: str | None = None
+
+    workflow_id: int | None
+    workflow_nom: str | None = None
+
     etape_courante_id: int | None
+    etape_courante_nom: str | None = None
+    etape_courante_ordre: int | None = None
+
+    responsable_etape_nom: str | None = None
 
 
 class DemandeUpdate(BaseModel):
@@ -86,24 +98,18 @@ class DemandePrioriteUpdate(BaseModel):
 
     priorite: int = Field(ge=1, le=3)
 
-class DemandesATraiterRead(BaseModel):
+
+class DemandeAffectationWorkflow(BaseModel):
+    """Workflow et priorité choisis par le responsable d'équipe."""
+
+    workflow_id: int = Field(gt=0)
+    priorite: int = Field(ge=1, le=3)
+
+
+class DemandesATraiterRead(DemandeRead):
     """Réponse contenant les demandes à traiter par le responsable."""
 
-    model_config = ConfigDict(from_attributes=True)
 
-    id: int
-    titre: str
-    description: str
-    statut: StatutDemande
-    priorite: int
-    date_creation: datetime
-    date_echeance: datetime | None
-    date_cloture: datetime | None
-    demandeur_id: int
-    categorie_id: int
-    etape_courante_id: int | None
-
-    
 class DemandeRefus(BaseModel):
     """Motif obligatoire lors du refus d'une demande."""
 

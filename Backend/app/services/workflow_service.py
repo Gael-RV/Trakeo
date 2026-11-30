@@ -1,10 +1,10 @@
-
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.workflow import Workflow
 from app.models.etape import Etape
+from app.models.demande import Demande, StatutDemande
 from app.schemas.workflow import WorkflowCreate, WorkflowUpdate
 
 
@@ -19,7 +19,6 @@ def verifier_nom_unique(
         func.lower(Workflow.nom) == nom.lower()
     )
 
-    # Exclure le workflow actuel lors d'une modification.
     if workflow_id is not None:
         requete = requete.where(Workflow.id != workflow_id)
 
@@ -29,6 +28,36 @@ def verifier_nom_unique(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Un workflow portant ce nom existe déjà.",
+        )
+
+
+def verifier_workflow_non_utilise(
+    db: Session,
+    workflow_id: int,
+) -> None:
+    """Empêche la modification d'un workflow utilisé par une demande en cours."""
+
+    requete = (
+        select(Demande.id)
+        .where(
+            Demande.workflow_id == workflow_id,
+            Demande.statut.in_([
+                StatutDemande.APPROUVEE,
+                StatutDemande.EN_COURS,
+            ]),
+        )
+        .limit(1)
+    )
+
+    demande_existante = db.scalar(requete)
+
+    if demande_existante is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Impossible de modifier ce workflow : "
+                "il est utilisé par une demande en cours de traitement."
+            ),
         )
 
 
@@ -73,6 +102,18 @@ def lister_workflows(db: Session) -> list[Workflow]:
     return list(db.scalars(requete).all())
 
 
+def lister_workflows_actifs(db: Session) -> list[Workflow]:
+    """Retourne uniquement les workflows actifs."""
+
+    requete = (
+        select(Workflow)
+        .where(Workflow.actif.is_(True))
+        .order_by(Workflow.id)
+    )
+
+    return list(db.scalars(requete).all())
+
+
 def obtenir_workflow(
     db: Session,
     workflow_id: int,
@@ -107,7 +148,8 @@ def modifier_workflow(
             detail="Aucune modification fournie.",
         )
 
-    # Vérifier le nom avant toute modification.
+    verifier_workflow_non_utilise(db, workflow_id)
+
     if "nom" in modifications:
         nom = modifications["nom"]
 
@@ -125,15 +167,9 @@ def modifier_workflow(
                 detail="Le nom du workflow est obligatoire.",
             )
 
-        verifier_nom_unique(
-            db,
-            nom,
-            workflow_id,
-        )
-
+        verifier_nom_unique(db, nom, workflow_id)
         modifications["nom"] = nom
 
-    # Le champ actif ne peut pas être NULL.
     if "actif" in modifications and modifications["actif"] is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -158,11 +194,12 @@ def supprimer_workflow(
     db: Session,
     workflow_id: int,
 ) -> None:
-    """Supprime un workflow uniquement s'il ne possède aucune étape."""
+    """Supprime un workflow uniquement s'il n'est pas utilisé."""
 
     workflow = obtenir_workflow(db, workflow_id)
 
-    # Vérifier si le workflow possède encore des étapes.
+    verifier_workflow_non_utilise(db, workflow_id)
+
     requete = (
         select(Etape.id)
         .where(Etape.workflow_id == workflow_id)
