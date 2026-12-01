@@ -1,4 +1,3 @@
-
 from fastapi import APIRouter, Depends, status, Query
 from sqlalchemy.orm import Session
 
@@ -85,7 +84,11 @@ def lister_mes_demandes_a_traiter(
     db: Session = Depends(get_db),
     utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
 ) -> list[DemandeRead]:
-    """Retourne les demandes nécessitant l'intervention de l'utilisateur."""
+    """
+    Retourne les demandes accessibles selon le rôle :
+    toutes les demandes pour l'administrateur,
+    les demandes de son équipe et de ses étapes pour le responsable.
+    """
 
     return lister_demandes_a_traiter(
         db=db,
@@ -104,7 +107,11 @@ def obtenir_ma_demande(
     db: Session = Depends(get_db),
     utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
 ) -> DemandeRead:
-    """Retourne le détail d'une demande de l'utilisateur connecté."""
+    """
+    Retourne le détail d'une demande.
+    L'administrateur peut consulter toutes les demandes.
+    Les autres utilisateurs consultent uniquement les leurs.
+    """
 
     return obtenir_demande_utilisateur(
         db=db,
@@ -184,7 +191,10 @@ def refuser_demande(
     db: Session = Depends(get_db),
     utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
 ) -> DemandeRead:
-    """Refuse une demande en attente."""
+    """
+    Refuse une demande en attente.
+    Accessible au responsable de l'équipe et à l'administrateur.
+    """
 
     return changer_statut_demande(
         db=db,

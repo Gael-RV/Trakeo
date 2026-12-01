@@ -36,7 +36,14 @@ export type Demande = {
   etape_courante_nom: string | null;
   etape_courante_ordre: number | null;
 
+  // Progression du workflow
+  position_etape: number | null;
+  nombre_etapes: number;
+
   responsable_etape_nom: string | null;
+
+  // Motif du refus
+  commentaire_refus: string | null;
 };
 
 export type DemandeCreate = {

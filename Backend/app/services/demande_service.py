@@ -1,4 +1,3 @@
-
 from fastapi import HTTPException, status
 from sqlalchemy import select, func, and_, or_
 from sqlalchemy.orm import Session
@@ -9,6 +8,7 @@ from app.models.etape import Etape
 from app.models.workflow import Workflow
 from app.models.equipe import Equipe
 from app.models.utilisateur import Utilisateur
+from app.models.role import Role
 from app.models.historique_statut import HistoriqueStatut
 
 from app.schemas.demande import (
@@ -16,6 +16,35 @@ from app.schemas.demande import (
     DemandeUpdate,
     DemandeAffectationWorkflow,
 )
+
+
+def est_administrateur(db: Session, utilisateur_id: int) -> bool:
+    """Vérifie si l'utilisateur possède le rôle administrateur."""
+
+    utilisateur = db.get(Utilisateur, utilisateur_id)
+
+    if utilisateur is None:
+        return False
+
+    role = db.get(Role, utilisateur.role_id)
+
+    return (
+        role is not None
+        and role.nom.strip().lower() == "administrateur"
+    )
+
+
+def interdire_action_administrateur(
+    db: Session,
+    utilisateur_id: int,
+) -> None:
+    """Empêche l'administrateur d'effectuer les actions de workflow."""
+
+    if est_administrateur(db, utilisateur_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="L'administrateur ne peut pas effectuer cette action.",
+        )
 
 
 def enrichir_demande(db: Session, demande: Demande) -> Demande:
@@ -42,6 +71,7 @@ def enrichir_demande(db: Session, demande: Demande) -> Demande:
         else None
     )
 
+    # Informations générales
     demande.demandeur_nom = (
         f"{demandeur.prenom} {demandeur.nom}"
         if demandeur is not None
@@ -51,14 +81,55 @@ def enrichir_demande(db: Session, demande: Demande) -> Demande:
     demande.categorie_nom = categorie.nom if categorie else None
     demande.workflow_nom = workflow.nom if workflow else None
 
+    # Informations sur l'étape actuelle
     demande.etape_courante_nom = etape.nom if etape else None
     demande.etape_courante_ordre = etape.ordre if etape else None
 
+    # Calcul de la progression du workflow
+    demande.nombre_etapes = 0
+    demande.position_etape = None
+
+    if workflow is not None:
+
+        # Nombre total d'étapes du workflow
+        demande.nombre_etapes = db.scalar(
+            select(func.count(Etape.id)).where(
+                Etape.workflow_id == workflow.id
+            )
+        ) or 0
+
+        # Position réelle de l'étape actuelle
+        if etape is not None:
+            demande.position_etape = db.scalar(
+                select(func.count(Etape.id)).where(
+                    Etape.workflow_id == workflow.id,
+                    Etape.ordre <= etape.ordre,
+                )
+            ) or 0
+
+    # Responsable de l'étape actuelle
     demande.responsable_etape_nom = (
         f"{responsable.prenom} {responsable.nom}"
         if responsable is not None
         else None
     )
+
+    # Motif du refus
+    demande.commentaire_refus = None
+
+    if demande.statut == StatutDemande.REFUSEE:
+        demande.commentaire_refus = db.scalar(
+            select(HistoriqueStatut.commentaire)
+            .where(
+                HistoriqueStatut.demande_id == demande.id,
+                HistoriqueStatut.nouveau_statut == StatutDemande.REFUSEE,
+            )
+            .order_by(
+                HistoriqueStatut.date_changement.desc(),
+                HistoriqueStatut.id.desc(),
+            )
+            .limit(1)
+        )
 
     return demande
 
@@ -145,14 +216,18 @@ def obtenir_demande_utilisateur(
     demande_id: int,
     utilisateur_id: int,
 ) -> Demande:
-    """Retourne une demande appartenant à l'utilisateur connecté."""
+    """Retourne une demande personnelle ou toute demande pour l'administrateur."""
 
-    demande = db.scalar(
-        select(Demande).where(
-            Demande.id == demande_id,
-            Demande.demandeur_id == utilisateur_id,
+    requete = select(Demande).where(Demande.id == demande_id)
+
+    # Un utilisateur ordinaire ne peut consulter que sa propre demande.
+    # L'administrateur peut consulter toutes les demandes.
+    if not est_administrateur(db, utilisateur_id):
+        requete = requete.where(
+            Demande.demandeur_id == utilisateur_id
         )
-    )
+
+    demande = db.scalar(requete)
 
     if demande is None:
         raise HTTPException(
@@ -267,6 +342,9 @@ def affecter_workflow_demande(
     Affecte un workflow et une priorité à une demande.
     Seul le responsable de l'équipe du demandeur peut effectuer cette action.
     """
+
+    # L'administrateur ne peut pas affecter de workflow.
+    interdire_action_administrateur(db, utilisateur_id)
 
     demande = db.scalar(
         select(Demande)
@@ -391,7 +469,7 @@ def changer_statut_demande(
     nouveau_statut: StatutDemande,
     commentaire: str | None = None,
 ) -> Demande:
-    """Permet au responsable d'équipe de refuser une demande en attente."""
+    """Permet au responsable ou à l'administrateur de refuser une demande."""
 
     if nouveau_statut != StatutDemande.REFUSEE:
         raise HTTPException(
@@ -426,21 +504,35 @@ def changer_statut_demande(
             detail="Vous ne pouvez pas traiter votre propre demande.",
         )
 
-    demandeur = db.get(Utilisateur, demande.demandeur_id)
+    utilisateur = db.get(Utilisateur, utilisateur_id)
 
-    if demandeur is None or demandeur.equipe_id is None:
+    if utilisateur is None:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="L'équipe du demandeur est introuvable.",
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Utilisateur introuvable.",
         )
 
-    equipe = db.get(Equipe, demandeur.equipe_id)
+    administrateur = est_administrateur(db, utilisateur_id)
 
-    if equipe is None or equipe.responsable_id != utilisateur_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Vous n'êtes pas responsable de cette équipe.",
-        )
+    # Le responsable conserve la vérification de son équipe.
+    # L'administrateur peut refuser une demande de n'importe quelle équipe.
+    if not administrateur:
+
+        demandeur = db.get(Utilisateur, demande.demandeur_id)
+
+        if demandeur is None or demandeur.equipe_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="L'équipe du demandeur est introuvable.",
+            )
+
+        equipe = db.get(Equipe, demandeur.equipe_id)
+
+        if equipe is None or equipe.responsable_id != utilisateur_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Vous n'êtes pas responsable de cette équipe.",
+            )
 
     commentaire_historique = (commentaire or "").strip()
 
@@ -478,6 +570,9 @@ def demarrer_traitement_demande(
     utilisateur_id: int,
 ) -> Demande:
     """Démarre le traitement si l'utilisateur est responsable de la première étape."""
+
+    # L'administrateur ne peut pas démarrer une étape.
+    interdire_action_administrateur(db, utilisateur_id)
 
     demande = db.get(Demande, demande_id)
 
@@ -580,6 +675,9 @@ def terminer_etape_demande(
     utilisateur_id: int,
 ) -> Demande:
     """Termine l'étape courante et passe à la suivante ou clôture la demande."""
+
+    # L'administrateur ne peut pas terminer une étape.
+    interdire_action_administrateur(db, utilisateur_id)
 
     demande = db.scalar(
         select(Demande)
@@ -730,42 +828,62 @@ def lister_demandes_a_traiter(
     limite: int = 20,
     decalage: int = 0,
 ) -> list[Demande]:
-    """Retourne les demandes sur lesquelles l'utilisateur doit intervenir."""
+    """Retourne les demandes accessibles à l'utilisateur selon son rôle."""
 
-    demandes = db.scalars(
-        select(Demande)
-        .join(
-            Utilisateur,
-            Utilisateur.id == Demande.demandeur_id,
+    utilisateur = db.get(Utilisateur, utilisateur_id)
+
+    if utilisateur is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Utilisateur introuvable.",
         )
-        .outerjoin(
-            Equipe,
-            Equipe.id == Utilisateur.equipe_id,
-        )
-        .outerjoin(
-            Etape,
-            Etape.id == Demande.etape_courante_id,
-        )
-        .where(
-            Demande.demandeur_id != utilisateur_id,
-            or_(
-                and_(
-                    Demande.statut == StatutDemande.EN_ATTENTE,
-                    Equipe.responsable_id == utilisateur_id,
+
+    # L'administrateur consulte toutes les demandes.
+    if est_administrateur(db, utilisateur_id):
+
+        demandes = db.scalars(
+            select(Demande)
+            .order_by(Demande.date_creation.desc())
+            .offset(decalage)
+            .limit(limite)
+        ).all()
+
+    else:
+        # Le responsable conserve son filtrage par équipe et par étape.
+        demandes = db.scalars(
+            select(Demande)
+            .join(
+                Utilisateur,
+                Utilisateur.id == Demande.demandeur_id,
+            )
+            .outerjoin(
+                Equipe,
+                Equipe.id == Utilisateur.equipe_id,
+            )
+            .outerjoin(
+                Etape,
+                Etape.id == Demande.etape_courante_id,
+            )
+            .where(
+                Demande.demandeur_id != utilisateur_id,
+                or_(
+                    and_(
+                        Demande.statut == StatutDemande.EN_ATTENTE,
+                        Equipe.responsable_id == utilisateur_id,
+                    ),
+                    and_(
+                        Demande.statut.in_([
+                            StatutDemande.APPROUVEE,
+                            StatutDemande.EN_COURS,
+                        ]),
+                        Etape.responsable_id == utilisateur_id,
+                    ),
                 ),
-                and_(
-                    Demande.statut.in_([
-                        StatutDemande.APPROUVEE,
-                        StatutDemande.EN_COURS,
-                    ]),
-                    Etape.responsable_id == utilisateur_id,
-                ),
-            ),
-        )
-        .order_by(Demande.date_creation.desc())
-        .offset(decalage)
-        .limit(limite)
-    ).all()
+            )
+            .order_by(Demande.date_creation.desc())
+            .offset(decalage)
+            .limit(limite)
+        ).all()
 
     return [
         enrichir_demande(db, demande)

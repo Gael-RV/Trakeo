@@ -58,6 +58,13 @@ class DemandeRead(BaseModel):
     etape_courante_ordre: int | None = None
 
     responsable_etape_nom: str | None = None
+   
+    position_etape: int | None = None
+    nombre_etapes: int = 0
+
+  
+
+    commentaire_refus: str | None = None
 
 
 class DemandeUpdate(BaseModel):

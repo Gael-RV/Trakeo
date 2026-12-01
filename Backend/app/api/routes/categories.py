@@ -2,7 +2,10 @@
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.routes.dependencies import get_administrateur
+from app.api.routes.dependencies import (
+    get_administrateur,
+    get_utilisateur_connecte,
+)
 from app.db.session import get_db
 from app.models.utilisateur import Utilisateur
 from app.schemas.categorie import (
@@ -34,7 +37,7 @@ def creer(
     db: Session = Depends(get_db),
     administrateur: Utilisateur = Depends(get_administrateur),
 ) -> CategorieRead:
-    """Crée une catégorie."""
+    """Crée une catégorie. Réservé aux administrateurs."""
 
     return creer_categorie(db, donnees)
 
@@ -42,9 +45,9 @@ def creer(
 @router.get("/", response_model=list[CategorieRead])
 def lister(
     db: Session = Depends(get_db),
-    administrateur: Utilisateur = Depends(get_administrateur),
+    utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
 ) -> list[CategorieRead]:
-    """Liste les catégories."""
+    """Liste les catégories pour tous les utilisateurs connectés."""
 
     return lister_categories(db)
 
@@ -53,9 +56,9 @@ def lister(
 def obtenir(
     categorie_id: int,
     db: Session = Depends(get_db),
-    administrateur: Utilisateur = Depends(get_administrateur),
+    utilisateur: Utilisateur = Depends(get_utilisateur_connecte),
 ) -> CategorieRead:
-    """Récupère une catégorie."""
+    """Consulte une catégorie pour tous les utilisateurs connectés."""
 
     return obtenir_categorie(db, categorie_id)
 
@@ -67,7 +70,7 @@ def modifier(
     db: Session = Depends(get_db),
     administrateur: Utilisateur = Depends(get_administrateur),
 ) -> CategorieRead:
-    """Modifie une catégorie."""
+    """Modifie une catégorie. Réservé aux administrateurs."""
 
     return modifier_categorie(db, categorie_id, donnees)
 
@@ -81,7 +84,8 @@ def supprimer(
     db: Session = Depends(get_db),
     administrateur: Utilisateur = Depends(get_administrateur),
 ) -> Response:
-    """Supprime une catégorie."""
+    """Supprime une catégorie. Réservé aux administrateurs."""
 
     supprimer_categorie(db, categorie_id)
+
     return Response(status_code=status.HTTP_204_NO_CONTENT)

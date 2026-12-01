@@ -1,4 +1,7 @@
+
 import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { useAuth } from "../../contexts/AuthContext";
 
 import {
   listerDemandesATraiter,
@@ -18,7 +21,6 @@ import type {
 } from "../../services/demandes";
 
 import NotificationCentrale from "../../components/commun/NotificationCentrale";
-
 import type { Notification } from "../../components/commun/NotificationCentrale";
 
 type FiltreStatut = "TOUS" | StatutDemande;
@@ -59,7 +61,6 @@ function obtenirLibellePriorite(priorite: number | null): string {
   }
 }
 
-// Priorité : sobre, seule la priorité élevée ressort
 function obtenirStylePriorite(priorite: number | null): string {
   switch (priorite) {
     case 1:
@@ -73,7 +74,6 @@ function obtenirStylePriorite(priorite: number | null): string {
   }
 }
 
-// Statut : un simple point de couleur, le texte reste neutre
 function obtenirCouleurPointStatut(statut: StatutDemande): string {
   switch (statut) {
     case "EN_ATTENTE":
@@ -115,17 +115,23 @@ const classeBoutonSecondaire =
   "rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-800 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50";
 
 export default function DemandesATraiter() {
+  // Utilisateur et rôle connecté
+  const { utilisateur, chargement: chargementAuth } = useAuth();
+
+  const role = utilisateur?.role?.nom.trim().toLowerCase();
+
+  const estAdministrateur = role === "administrateur";
+  const estResponsable = role === "responsable";
+
+  const estAutorise = estAdministrateur || estResponsable;
+
   const [demandes, setDemandes] = useState<Demande[]>([]);
   const [chargement, setChargement] = useState(true);
 
   const [notification, setNotification] = useState<Notification | null>(null);
 
   const afficherNotification = useCallback(
-    (
-      type: Notification["type"],
-      titre: string,
-      message: string,
-    ) => {
+    (type: Notification["type"], titre: string, message: string) => {
       setNotification({ type, titre, message });
     },
     [],
@@ -148,7 +154,7 @@ export default function DemandesATraiter() {
   const [commentaireRefus, setCommentaireRefus] = useState("");
   const [actionEnCours, setActionEnCours] = useState(false);
 
-  // Affectation du workflow et définition de la priorité
+  // Affectation du workflow : réservée au responsable
   const [demandeAAffecter, setDemandeAAffecter] =
     useState<Demande | null>(null);
 
@@ -161,8 +167,14 @@ export default function DemandesATraiter() {
   const [chargementEtapes, setChargementEtapes] = useState(false);
   const [erreurAffectation, setErreurAffectation] = useState("");
 
-  // Chargement des demandes
+  // Chargement des demandes selon le rôle
   const actualiserDemandes = useCallback(async () => {
+    if (!estAutorise) {
+      setDemandes([]);
+      setChargement(false);
+      return;
+    }
+
     setChargement(true);
 
     try {
@@ -179,11 +191,19 @@ export default function DemandesATraiter() {
     } finally {
       setChargement(false);
     }
-  }, [afficherNotification]);
+  }, [estAutorise, afficherNotification]);
 
   useEffect(() => {
+    if (chargementAuth) return;
+
+    if (!estAutorise) {
+      setDemandes([]);
+      setChargement(false);
+      return;
+    }
+
     void actualiserDemandes();
-  }, [actualiserDemandes]);
+  }, [chargementAuth, estAutorise, actualiserDemandes]);
 
   // Chargement des étapes du workflow sélectionné
   useEffect(() => {
@@ -210,18 +230,17 @@ export default function DemandesATraiter() {
         if (actif) {
           setEtapesWorkflow([]);
 
-          setErreurAffectation(
+          const message =
             error instanceof Error
               ? error.message
-              : "Impossible de charger les étapes de ce workflow.",
-          );
+              : "Impossible de charger les étapes de ce workflow.";
+
+          setErreurAffectation(message);
 
           afficherNotification(
             "erreur",
             "Chargement des étapes impossible",
-            error instanceof Error
-              ? error.message
-              : "Impossible de charger les étapes de ce workflow.",
+            message,
           );
         }
       } finally {
@@ -254,14 +273,13 @@ export default function DemandesATraiter() {
         (demande.etape_courante_nom ?? "").toLowerCase().includes(terme);
 
       const correspondStatut =
-        filtreStatut === "TOUS" ||
-        demande.statut === filtreStatut;
+        filtreStatut === "TOUS" || demande.statut === filtreStatut;
 
       return correspondRecherche && correspondStatut;
     });
   }, [demandes, recherche, filtreStatut]);
 
-  // Statistiques (affichées dans les onglets)
+  // Statistiques
   const nombreEnAttente = demandes.filter(
     (demande) => demande.statut === "EN_ATTENTE",
   ).length;
@@ -274,14 +292,18 @@ export default function DemandesATraiter() {
     (demande) => demande.statut === "EN_COURS",
   ).length;
 
-  const onglets: { valeur: FiltreStatut; libelle: string; nombre: number }[] = [
+  const onglets: {
+    valeur: FiltreStatut;
+    libelle: string;
+    nombre: number;
+  }[] = [
     { valeur: "TOUS", libelle: "Toutes", nombre: demandes.length },
     { valeur: "EN_ATTENTE", libelle: "En attente", nombre: nombreEnAttente },
     { valeur: "APPROUVEE", libelle: "Approuvées", nombre: nombreApprouvees },
     { valeur: "EN_COURS", libelle: "En cours", nombre: nombreEnCours },
   ];
 
-  // Exécution des actions sur une demande
+  // Exécution des actions
   async function executerAction(
     action: () => Promise<Demande>,
     message: string,
@@ -297,11 +319,7 @@ export default function DemandesATraiter() {
       setDemandeARefuser(null);
       setCommentaireRefus("");
 
-      afficherNotification(
-        "succes",
-        "Opération réussie",
-        message,
-      );
+      afficherNotification("succes", "Opération réussie", message);
 
       await actualiserDemandes();
     } catch (error) {
@@ -319,6 +337,8 @@ export default function DemandesATraiter() {
 
   // Ouverture de la fenêtre d'affectation
   async function ouvrirAffectation(demande: Demande) {
+    if (!estResponsable) return;
+
     setDemandeSelectionnee(null);
     setDemandeARefuser(null);
     setDemandeAAffecter(demande);
@@ -361,7 +381,12 @@ export default function DemandesATraiter() {
 
   // Confirmation de l'affectation
   async function confirmerAffectation() {
-    if (!demandeAAffecter || !workflowSelectionne || actionEnCours) {
+    if (
+      !estResponsable ||
+      !demandeAAffecter ||
+      !workflowSelectionne ||
+      actionEnCours
+    ) {
       return;
     }
 
@@ -391,11 +416,7 @@ export default function DemandesATraiter() {
 
       setErreurAffectation(message);
 
-      afficherNotification(
-        "erreur",
-        "Échec de l'affectation",
-        message,
-      );
+      afficherNotification("erreur", "Échec de l'affectation", message);
     } finally {
       setActionEnCours(false);
     }
@@ -403,7 +424,11 @@ export default function DemandesATraiter() {
 
   // Confirmation du refus
   async function confirmerRefus() {
-    if (!demandeARefuser || !commentaireRefus.trim()) {
+    if (
+      !demandeARefuser ||
+      !commentaireRefus.trim() ||
+      actionEnCours
+    ) {
       return;
     }
 
@@ -416,14 +441,14 @@ export default function DemandesATraiter() {
     );
   }
 
-  // Ouverture du refus
   function ouvrirRefus(demande: Demande) {
+    if (!demande || demande.statut !== "EN_ATTENTE") return;
+
     setDemandeSelectionnee(null);
     setDemandeARefuser(demande);
     setCommentaireRefus("");
   }
 
-  // Fermeture des modales
   function fermerModales() {
     if (actionEnCours) return;
 
@@ -442,6 +467,46 @@ export default function DemandesATraiter() {
         }${demande.etape_courante_nom}`
       : "Non définie";
 
+  // Attendre la récupération de l'utilisateur connecté
+  if (chargementAuth) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-electric" />
+        <p className="mt-4 text-sm text-gray-600">
+          Vérification de votre accès...
+        </p>
+      </div>
+    );
+  }
+
+  // Accès réservé aux administrateurs et responsables
+  if (!estAutorise) {
+    return (
+      <div className="rounded-2xl border border-gray-200 bg-white px-6 py-16 text-center">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gray-100 text-gray-500">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            className="h-7 w-7"
+          >
+            <path d="M12 3 4 6v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6l-8-3Z" />
+            <path d="M9 12h6" />
+          </svg>
+        </div>
+
+        <h2 className="mt-4 text-lg font-semibold text-gray-900">
+          Accès non autorisé
+        </h2>
+
+        <p className="mt-2 text-sm text-gray-600">
+          Cette page est réservée aux administrateurs et aux responsables.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* En-tête */}
@@ -453,7 +518,7 @@ export default function DemandesATraiter() {
 
           <p className="mt-2 max-w-xl text-base text-gray-600">
             {chargement
-              ? "Chargement de vos demandes..."
+              ? "Chargement des demandes..."
               : nombreEnAttente > 0
                 ? `${nombreEnAttente} demande${nombreEnAttente > 1 ? "s attendent" : " attend"} votre décision.`
                 : "Aucune demande n'attend votre décision."}
@@ -476,14 +541,12 @@ export default function DemandesATraiter() {
             <path d="M20 7v5h-5M4 17v-5h5" />
             <path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3" />
           </svg>
-
           Actualiser
         </button>
       </div>
 
       {/* Liste des demandes */}
       <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
-        {/* Onglets de statut et recherche */}
         <div className="flex flex-col gap-4 border-b border-gray-200 px-5 pt-3 lg:flex-row lg:items-end lg:justify-between">
           <div
             role="tablist"
@@ -578,7 +641,6 @@ export default function DemandesATraiter() {
           </div>
         ) : (
           <div>
-            {/* Titres des colonnes (écran large) */}
             <div className="hidden grid-cols-[minmax(0,2.6fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.7fr)] gap-4 border-b border-gray-200 bg-gray-50 px-5 py-3 text-sm font-semibold text-gray-600 lg:grid">
               <span>Demande</span>
               <span>Catégorie</span>
@@ -593,7 +655,6 @@ export default function DemandesATraiter() {
                   key={demande.id}
                   className="grid grid-cols-1 gap-3 px-5 py-4 transition hover:bg-gray-50 lg:grid-cols-[minmax(0,2.6fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.7fr)] lg:items-center lg:gap-4"
                 >
-                  {/* Demande */}
                   <div className="min-w-0">
                     <button
                       type="button"
@@ -610,24 +671,21 @@ export default function DemandesATraiter() {
                     </p>
                   </div>
 
-                  {/* Catégorie */}
                   <p className="truncate text-sm text-gray-700">
                     {demande.categorie_nom || "Non définie"}
                   </p>
 
-                  {/* Statut */}
                   <div>
                     <IndicateurStatut statut={demande.statut} />
                   </div>
 
-                  {/* Priorité */}
                   <p
                     className={`text-sm ${obtenirStylePriorite(demande.priorite)}`}
                   >
                     {obtenirLibellePriorite(demande.priorite)}
                   </p>
 
-                  {/* Actions : une seule action principale par demande */}
+                  {/* Actions selon le rôle */}
                   <div className="flex flex-wrap items-center gap-2 lg:justify-end">
                     {demande.statut === "EN_ATTENTE" && (
                       <>
@@ -640,48 +698,52 @@ export default function DemandesATraiter() {
                           Refuser
                         </button>
 
-                        <button
-                          type="button"
-                          disabled={actionEnCours}
-                          onClick={() => void ouvrirAffectation(demande)}
-                          className={classeBoutonPrincipal}
-                        >
-                          Affecter
-                        </button>
+                        {estResponsable && (
+                          <button
+                            type="button"
+                            disabled={actionEnCours}
+                            onClick={() => void ouvrirAffectation(demande)}
+                            className={classeBoutonPrincipal}
+                          >
+                            Affecter
+                          </button>
+                        )}
                       </>
                     )}
 
-                    {demande.statut === "APPROUVEE" && (
-                      <button
-                        type="button"
-                        disabled={actionEnCours}
-                        onClick={() =>
-                          void executerAction(
-                            () => demarrerTraitement(demande.id),
-                            "Le traitement de la demande a commencé.",
-                          )
-                        }
-                        className={classeBoutonPrincipal}
-                      >
-                        Démarrer
-                      </button>
-                    )}
+                    {estResponsable &&
+                      demande.statut === "APPROUVEE" && (
+                        <button
+                          type="button"
+                          disabled={actionEnCours}
+                          onClick={() =>
+                            void executerAction(
+                              () => demarrerTraitement(demande.id),
+                              "Le traitement de la demande a commencé.",
+                            )
+                          }
+                          className={classeBoutonPrincipal}
+                        >
+                          Démarrer
+                        </button>
+                      )}
 
-                    {demande.statut === "EN_COURS" && (
-                      <button
-                        type="button"
-                        disabled={actionEnCours}
-                        onClick={() =>
-                          void executerAction(
-                            () => terminerEtape(demande.id),
-                            "L'étape a été terminée.",
-                          )
-                        }
-                        className="rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        Terminer l'étape
-                      </button>
-                    )}
+                    {estResponsable &&
+                      demande.statut === "EN_COURS" && (
+                        <button
+                          type="button"
+                          disabled={actionEnCours}
+                          onClick={() =>
+                            void executerAction(
+                              () => terminerEtape(demande.id),
+                              "L'étape a été terminée.",
+                            )
+                          }
+                          className="rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          Terminer l'étape
+                        </button>
+                      )}
 
                     <button
                       type="button"
@@ -802,8 +864,8 @@ export default function DemandesATraiter() {
         </div>
       )}
 
-      {/* Modal d'affectation du workflow */}
-      {demandeAAffecter && (
+      {/* Modal d'affectation du workflow : responsable uniquement */}
+      {estResponsable && demandeAAffecter && (
         <div
           className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-gray-950/40 p-4 backdrop-blur-sm"
           onMouseDown={(evenement) => {

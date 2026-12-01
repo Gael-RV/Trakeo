@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
@@ -114,7 +115,6 @@ function BadgeStatut({
 
 // ======================================
 // NOTIFICATION CENTRALE
-// Identique à Categories.tsx
 // ======================================
 
 function NotificationCentrale({
@@ -262,6 +262,230 @@ function NotificationCentrale({
 }
 
 // ======================================
+// ÉVOLUTION DU TRAITEMENT
+// ======================================
+
+function EvolutionTraitement({
+  demande,
+}: {
+  demande: Demande;
+}) {
+  if (demande.statut !== "EN_COURS") {
+    return null;
+  }
+
+  return (
+    <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4">
+      <div className="flex items-center gap-2">
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            className="h-4 w-4"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 8v4l2.5 2.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+
+        <div>
+          <p className="text-sm font-semibold text-blue-900">
+            Traitement en cours
+          </p>
+          <p className="text-xs text-blue-700">
+            Votre demande est actuellement prise en charge.
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-4 rounded-lg border border-blue-100 bg-white p-4">
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
+            {demande.etape_courante_ordre ?? "•"}
+          </span>
+
+          <div className="min-w-0">
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-400">
+              Étape actuelle
+            </p>
+
+            <p className="mt-1 font-semibold text-gray-900">
+              {demande.etape_courante_nom || "Étape en cours"}
+            </p>
+
+            {demande.workflow_nom && (
+              <p className="mt-1 text-sm text-gray-500">
+                Workflow : {demande.workflow_nom}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-4 border-t border-gray-100 pt-3">
+          <p className="text-xs font-medium uppercase tracking-wide text-gray-400">
+            Responsable de l'étape
+          </p>
+
+          <p className="mt-1 text-sm font-medium text-gray-800">
+            {demande.responsable_etape_nom || "Responsable non défini"}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ======================================
+// MOTIF DU REFUS
+// ======================================
+
+function MotifRefus({
+  demande,
+}: {
+  demande: Demande;
+}) {
+  if (demande.statut !== "REFUSEE") {
+    return null;
+  }
+
+  return (
+    <div className="rounded-xl border border-red-200 bg-red-50/70 p-4">
+      <div className="flex items-center gap-2">
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-red-100 text-red-600">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            className="h-4 w-4"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 8v4m0 4h.01M10.3 3.9 2.8 17.5A2 2 0 0 0 4.5 20.5h15a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+
+        <div>
+          <p className="text-sm font-semibold text-red-900">
+            Motif du refus
+          </p>
+          <p className="text-xs text-red-700">
+            Explication de la décision concernant votre demande.
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-3 rounded-lg border border-red-100 bg-white p-4">
+        <p className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-700">
+          {demande.commentaire_refus?.trim()
+            ? demande.commentaire_refus
+            : "Aucun motif de refus n'a été renseigné."}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ======================================
+// PROGRESSION DU WORKFLOW
+// ======================================
+
+function ProgressionWorkflow({
+  demande,
+}: {
+  demande: Demande;
+}) {
+  const workflowActif =
+    demande.statut === "APPROUVEE" ||
+    demande.statut === "EN_COURS" ||
+    demande.statut === "CLOTUREE";
+
+  if (!workflowActif || !demande.nombre_etapes) {
+    return null;
+  }
+
+  const position =
+    demande.statut === "CLOTUREE"
+      ? demande.nombre_etapes
+      : demande.position_etape ?? 0;
+
+  const progression = Math.min(
+    100,
+    Math.max(
+      0,
+      Math.round((position / demande.nombre_etapes) * 100),
+    ),
+  );
+
+  const terminee = demande.statut === "CLOTUREE";
+
+  return (
+    <div className="mt-4 max-w-md">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <span className="text-xs font-semibold text-gray-600">
+          {terminee
+            ? "Traitement terminé"
+            : demande.statut === "APPROUVEE"
+              ? "Workflow affecté"
+              : "Progression du traitement"}
+        </span>
+
+        <span
+          className={`text-xs font-bold tabular-nums ${
+            terminee ? "text-green-600" : "text-blue-700"
+          }`}
+        >
+          {progression} %
+        </span>
+      </div>
+
+      <div
+        className="h-2 w-full overflow-hidden rounded-full bg-gray-100"
+        role="progressbar"
+        aria-label="Progression du workflow"
+        aria-valuenow={progression}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div
+          className={`h-full rounded-full transition-all duration-500 ${
+            terminee ? "bg-green-500" : "bg-blue-600"
+          }`}
+          style={{ width: `${progression}%` }}
+        />
+      </div>
+
+      <div className="mt-2 flex items-center justify-between gap-2 text-xs text-gray-400">
+        <span>
+          Étape {position} sur {demande.nombre_etapes}
+        </span>
+
+        {demande.etape_courante_nom && !terminee && (
+          <span className="max-w-[60%] truncate text-right text-gray-500">
+            {demande.etape_courante_nom}
+          </span>
+        )}
+
+        {terminee && (
+          <span className="font-medium text-green-600">
+            Toutes les étapes terminées
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ======================================
 // COMPOSANT PRINCIPAL
 // ======================================
 
@@ -286,6 +510,10 @@ export default function MesDemandes() {
 
   const [notification, setNotification] =
     useState<Notification | null>(null);
+
+  const fermerNotification = useCallback(() => {
+    setNotification(null);
+  }, []);
 
   // ======================================
   // CHARGEMENT DES DEMANDES
@@ -328,13 +556,17 @@ export default function MesDemandes() {
 
   const demandesFiltrees = useMemo(() => {
     return demandes.filter((demande) => {
+      const rechercheMinuscule = recherche.toLowerCase();
+
       const correspondRecherche =
-        demande.titre
+        demande.titre.toLowerCase().includes(rechercheMinuscule) ||
+        demande.description.toLowerCase().includes(rechercheMinuscule) ||
+        (demande.categorie_nom || "")
           .toLowerCase()
-          .includes(recherche.toLowerCase()) ||
-        demande.description
+          .includes(rechercheMinuscule) ||
+        (demande.workflow_nom || "")
           .toLowerCase()
-          .includes(recherche.toLowerCase());
+          .includes(rechercheMinuscule);
 
       const correspondStatut =
         filtreStatut === "TOUS" ||
@@ -437,7 +669,7 @@ export default function MesDemandes() {
   return (
     <div className="mx-auto mb-10 w-full max-w-3xl space-y-8 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
 
-      {/* EN-TÊTE : un titre, une phrase de résumé, une seule action */}
+      {/* EN-TÊTE */}
 
       <div className="flex items-start justify-between gap-4">
         <div>
@@ -504,6 +736,7 @@ export default function MesDemandes() {
       ) : erreur ? (
         <div className="py-12 text-center">
           <p className="text-sm text-red-600">{erreur}</p>
+
           <button
             type="button"
             onClick={actualiser}
@@ -535,17 +768,34 @@ export default function MesDemandes() {
                 onClick={() => consulterDemande(demande)}
                 className="flex w-full items-center justify-between gap-4 px-2 py-5 text-left transition hover:bg-gray-50 focus-visible:bg-gray-50 focus-visible:outline-none"
               >
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="truncate text-base font-semibold text-gray-900">
                     {demande.titre}
                   </p>
+
                   <p className="mt-1 text-sm text-gray-500">
                     Créée le {formaterDate(demande.date_creation)}
                   </p>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
+                    <span>
+                      {demande.categorie_nom || "Catégorie non définie"}
+                    </span>
+
+                    {demande.workflow_nom && (
+                      <>
+                        <span aria-hidden="true">•</span>
+                        <span>{demande.workflow_nom}</span>
+                      </>
+                    )}
+                  </div>
+
+                  <ProgressionWorkflow demande={demande} />
                 </div>
 
                 <div className="flex shrink-0 items-center gap-3">
                   <BadgeStatut statut={demande.statut} />
+
                   <svg
                     viewBox="0 0 24 24"
                     fill="none"
@@ -583,8 +833,9 @@ export default function MesDemandes() {
                 <h2 className="break-words text-lg font-bold text-gray-900">
                   {demandeSelectionnee.titre}
                 </h2>
+
                 <p className="mt-1 text-sm text-gray-500">
-                  Demande #{demandeSelectionnee.id}
+                  Référence de la demande : #{demandeSelectionnee.id}
                 </p>
               </div>
 
@@ -596,25 +847,60 @@ export default function MesDemandes() {
                 {demandeSelectionnee.description}
               </p>
 
+              {/* MOTIF DU REFUS */}
+
+              <MotifRefus demande={demandeSelectionnee} />
+
+              {/* ÉVOLUTION DU TRAITEMENT */}
+
+              <EvolutionTraitement demande={demandeSelectionnee} />
+
+              {/* PROGRESSION DU WORKFLOW */}
+
+              <ProgressionWorkflow demande={demandeSelectionnee} />
+
+              {/* INFORMATIONS DE LA DEMANDE */}
+
               <dl className="divide-y divide-gray-100 border-t border-gray-100 text-sm">
                 <div className="flex justify-between gap-4 py-3">
-                  <dt className="text-gray-500">Priorité</dt>
-                  <dd className="font-medium text-gray-900">
-                    {demandeSelectionnee.priorite}
+                  <dt className="text-gray-500">Demandeur</dt>
+                  <dd className="text-right font-medium text-gray-900">
+                    {demandeSelectionnee.demandeur_nom || "Non défini"}
                   </dd>
                 </div>
 
                 <div className="flex justify-between gap-4 py-3">
-                  <dt className="text-gray-500">Catégorie ID</dt>
+                  <dt className="text-gray-500">Priorité</dt>
                   <dd className="font-medium text-gray-900">
-                    {demandeSelectionnee.categorie_id}
+                    {demandeSelectionnee.priorite ?? "Non définie"}
+                  </dd>
+                </div>
+
+                <div className="flex justify-between gap-4 py-3">
+                  <dt className="text-gray-500">Catégorie</dt>
+                  <dd className="text-right font-medium text-gray-900">
+                    {demandeSelectionnee.categorie_nom || "Non définie"}
+                  </dd>
+                </div>
+
+                <div className="flex justify-between gap-4 py-3">
+                  <dt className="text-gray-500">Workflow</dt>
+                  <dd className="text-right font-medium text-gray-900">
+                    {demandeSelectionnee.workflow_nom || "Non affecté"}
                   </dd>
                 </div>
 
                 <div className="flex justify-between gap-4 py-3">
                   <dt className="text-gray-500">Étape actuelle</dt>
-                  <dd className="font-medium text-gray-900">
-                    {demandeSelectionnee.etape_courante_id ?? "Non définie"}
+                  <dd className="text-right font-medium text-gray-900">
+                    {demandeSelectionnee.etape_courante_nom || "Non définie"}
+                  </dd>
+                </div>
+
+                <div className="flex justify-between gap-4 py-3">
+                  <dt className="text-gray-500">Responsable de l'étape</dt>
+                  <dd className="text-right font-medium text-gray-900">
+                    {demandeSelectionnee.responsable_etape_nom || "Non défini"}
                   </dd>
                 </div>
 
@@ -716,7 +1002,7 @@ export default function MesDemandes() {
       {notification && (
         <NotificationCentrale
           notification={notification}
-          onFermer={() => setNotification(null)}
+          onFermer={fermerNotification}
         />
       )}
     </div>
