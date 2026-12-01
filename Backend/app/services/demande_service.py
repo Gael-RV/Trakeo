@@ -1,3 +1,4 @@
+
 from fastapi import HTTPException, status
 from sqlalchemy import select, func, and_, or_
 from sqlalchemy.orm import Session
@@ -10,6 +11,11 @@ from app.models.equipe import Equipe
 from app.models.utilisateur import Utilisateur
 from app.models.role import Role
 from app.models.historique_statut import HistoriqueStatut
+from app.models.notification import TypeNotification
+
+from app.services.notification_service import (
+    creer_notifications_application,
+)
 
 from app.schemas.demande import (
     DemandeCreate,
@@ -179,6 +185,30 @@ def creer_demande(
         )
 
         db.add(historique)
+
+        # Notification du responsable de l'équipe du demandeur
+        demandeur = db.get(Utilisateur, demande.demandeur_id)
+
+        if demandeur is not None and demandeur.equipe_id is not None:
+            equipe = db.get(Equipe, demandeur.equipe_id)
+
+            if (
+                equipe is not None
+                and equipe.responsable_id is not None
+                and equipe.responsable_id != demande.demandeur_id
+            ):
+                creer_notifications_application(
+                    db=db,
+                    utilisateurs_ids=[equipe.responsable_id],
+                    demande_id=demande.id,
+                    type_notification=TypeNotification.NOUVELLE_DEMANDE,
+                    titre="Nouvelle demande",
+                    message=(
+                        f"{demande.titre} : une nouvelle demande "
+                        "a été déposée par un membre de votre équipe."
+                    ),
+                )
+
         db.commit()
         db.refresh(demande)
 
@@ -322,6 +352,30 @@ def annuler_demande_utilisateur(
 
     try:
         db.add(historique)
+
+        # Notification du responsable de l'équipe du demandeur
+        demandeur = db.get(Utilisateur, demande.demandeur_id)
+
+        if demandeur is not None and demandeur.equipe_id is not None:
+            equipe = db.get(Equipe, demandeur.equipe_id)
+
+            if (
+                equipe is not None
+                and equipe.responsable_id is not None
+                and equipe.responsable_id != demande.demandeur_id
+            ):
+                creer_notifications_application(
+                    db=db,
+                    utilisateurs_ids=[equipe.responsable_id],
+                    demande_id=demande.id,
+                    type_notification=TypeNotification.CHANGEMENT_STATUT,
+                    titre="Demande annulée",
+                    message=(
+                        f"La demande « {demande.titre} » "
+                        "a été annulée par son demandeur."
+                    ),
+                )
+
         db.commit()
         db.refresh(demande)
 
@@ -452,6 +506,33 @@ def affecter_workflow_demande(
 
     try:
         db.add(historique)
+
+        # Notification destinée au demandeur
+        creer_notifications_application(
+            db=db,
+            utilisateurs_ids=[demande.demandeur_id],
+            demande_id=demande.id,
+            type_notification=TypeNotification.CHANGEMENT_STATUT,
+            titre="Demande approuvée",
+            message=(
+                f"Votre demande « {demande.titre} » a été approuvée. "
+                f"Le workflow « {workflow.nom} » lui a été affecté."
+            ),
+        )
+
+        # Notification destinée au responsable de la première étape
+        creer_notifications_application(
+            db=db,
+            utilisateurs_ids=[premiere_etape.responsable_id],
+            demande_id=demande.id,
+            type_notification=TypeNotification.CHANGEMENT_STATUT,
+            titre="Nouvelle demande à traiter",
+            message=(
+                f"La demande « {demande.titre} » vous attend "
+                f"pour l'étape « {premiere_etape.nom} »."
+            ),
+        )
+
         db.commit()
         db.refresh(demande)
 
@@ -554,6 +635,20 @@ def changer_statut_demande(
 
     try:
         db.add(historique)
+
+        # Notification du demandeur
+        creer_notifications_application(
+            db=db,
+            utilisateurs_ids=[demande.demandeur_id],
+            demande_id=demande.id,
+            type_notification=TypeNotification.CHANGEMENT_STATUT,
+            titre="Demande refusée",
+            message=(
+                f"Votre demande « {demande.titre} » a été refusée. "
+                f"Motif : {commentaire_historique}"
+            ),
+        )
+
         db.commit()
         db.refresh(demande)
 
@@ -659,6 +754,20 @@ def demarrer_traitement_demande(
 
     try:
         db.add(historique)
+
+        # Notification du demandeur
+        creer_notifications_application(
+            db=db,
+            utilisateurs_ids=[demande.demandeur_id],
+            demande_id=demande.id,
+            type_notification=TypeNotification.CHANGEMENT_STATUT,
+            titre="Traitement démarré",
+            message=(
+                f"Le traitement de votre demande « {demande.titre} » "
+                "vient de commencer."
+            ),
+        )
+
         db.commit()
         db.refresh(demande)
 
@@ -812,6 +921,53 @@ def terminer_etape_demande(
 
     try:
         db.add(historique)
+
+        if etape_suivante is not None:
+
+            # Notification du demandeur
+            creer_notifications_application(
+                db=db,
+                utilisateurs_ids=[demande.demandeur_id],
+                demande_id=demande.id,
+                type_notification=TypeNotification.CHANGEMENT_STATUT,
+                titre="Nouvelle étape du traitement",
+                message=(
+                    f"L'étape « {etape.nom} » de votre demande "
+                    f"« {demande.titre} » est terminée. "
+                    f"La demande passe maintenant à l'étape "
+                    f"« {etape_suivante.nom} »."
+                ),
+            )
+
+            # Notification du responsable de la prochaine étape
+            creer_notifications_application(
+                db=db,
+                utilisateurs_ids=[etape_suivante.responsable_id],
+                demande_id=demande.id,
+                type_notification=TypeNotification.CHANGEMENT_STATUT,
+                titre="Demande à traiter",
+                message=(
+                    f"Une nouvelle demande « {demande.titre} » "
+                    f"vous a été confiée pour l'étape "
+                    f"« {etape_suivante.nom} »."
+                ),
+            )
+
+        else:
+
+            # Notification du demandeur à la clôture
+            creer_notifications_application(
+                db=db,
+                utilisateurs_ids=[demande.demandeur_id],
+                demande_id=demande.id,
+                type_notification=TypeNotification.CLOTURE,
+                titre="Demande clôturée",
+                message=(
+                    f"Votre demande « {demande.titre} » "
+                    "a été entièrement traitée et clôturée."
+                ),
+            )
+
         db.commit()
         db.refresh(demande)
 

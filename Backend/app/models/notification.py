@@ -3,10 +3,12 @@ from datetime import datetime
 from enum import Enum as PythonEnum
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     ForeignKey,
     Integer,
     String,
+    Text,
     func,
 )
 from sqlalchemy.dialects.postgresql import ENUM
@@ -38,10 +40,19 @@ class Notification(Base):
             name="type_notification",
             create_type=False,
             values_callable=lambda enum_cls: [
-                type_notification.value
-                for type_notification in enum_cls
+                notification.value for notification in enum_cls
             ],
         ),
+        nullable=False,
+    )
+
+    titre: Mapped[str] = mapped_column(
+        String(150),
+        nullable=False,
+    )
+
+    message: Mapped[str] = mapped_column(
+        Text,
         nullable=False,
     )
 
@@ -50,7 +61,14 @@ class Notification(Base):
         nullable=False,
     )
 
-    date_envoi: Mapped[datetime] = mapped_column(
+    est_lue: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="false",
+    )
+
+    date_creation: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         server_default=func.current_timestamp(),
@@ -70,6 +88,7 @@ class Notification(Base):
             ondelete="CASCADE",
         ),
         nullable=False,
+        index=True,
     )
 
     demande_id: Mapped[int] = mapped_column(
@@ -80,4 +99,5 @@ class Notification(Base):
             ondelete="CASCADE",
         ),
         nullable=False,
+        index=True,
     )

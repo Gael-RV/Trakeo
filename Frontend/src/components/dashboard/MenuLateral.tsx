@@ -34,14 +34,23 @@ const sections: Section[] = [
     menus: [
       {
         id: "vue-ensemble",
-        libelle: "Vue d’ensemble",
+        libelle: "Mon profil",
         icone: (
-          <svg {...proprietesIcone}>
-            <rect x="3" y="3" width="7" height="7" rx="1.5" />
-            <rect x="14" y="3" width="7" height="7" rx="1.5" />
-            <rect x="3" y="14" width="7" height="7" rx="1.5" />
-            <rect x="14" y="14" width="7" height="7" rx="1.5" />
-          </svg>
+          <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="8" r="4" />
+    <path d="M5 21a7 7 0 0 1 14 0" />
+  </svg>
         ),
       },
       {
@@ -133,12 +142,14 @@ type Props = {
   menuActif: Menu;
   onChoisir: (menu: Menu) => void;
   utilisateur: UtilisateurConnecte;
+  onDeconnecter: () => void;
 };
 
 export default function MenuLateral({
   menuActif,
   onChoisir,
   utilisateur,
+  onDeconnecter,
 }: Props) {
   const role = utilisateur.role.nom.trim().toLowerCase();
 
@@ -170,57 +181,90 @@ export default function MenuLateral({
     .filter((section) => section.menus.length > 0);
 
   return (
-    <nav aria-label="Menu du dashboard">
-      {sectionsAutorisees.map((section, index) => (
-        <div
-          key={section.titre}
-          className={index > 0 ? "mt-3 border-t border-gray-100 pt-3" : ""}
-        >
-          <p className="px-4 pb-2 pt-1 text-xs font-medium uppercase tracking-wide text-muted">
-            {section.titre}
-          </p>
+    <nav
+      aria-label="Menu du dashboard"
+      className="flex h-full min-h-full flex-col mt-2"
+    >
+      <div>
+        {sectionsAutorisees.map((section, index) => (
+          <div
+            key={section.titre}
+            className={index > 0 ? "mt-3 border-t border-gray-100 pt-3" : ""}
+          >
+            <p className="px-4 pb-2 pt-1 text-xs font-medium uppercase tracking-wide text-muted">
+              {section.titre}
+            </p>
 
-          <ul className="space-y-1">
-            {section.menus.map((menu) => {
-              const actif = menu.id === menuActif;
+            <ul className="space-y-1">
+              {section.menus.map((menu) => {
+                const actif = menu.id === menuActif;
 
-              return (
-                <li key={menu.id}>
-                  <button
-                    type="button"
-                    onClick={() => onChoisir(menu.id)}
-                    aria-current={actif ? "page" : undefined}
-                    className={`group relative flex w-full cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-left text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric/40 ${
-                      actif
-                        ? "bg-electric/10 font-semibold text-electric"
-                        : "text-gray-600 hover:bg-mineral hover:text-gray-900 active:bg-electric/10"
-                    }`}
-                  >
-                    {actif && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-electric"
-                      />
-                    )}
-
-                    <span
-                      className={`transition duration-150 ${
+                return (
+                  <li key={menu.id}>
+                    <button
+                      type="button"
+                      onClick={() => onChoisir(menu.id)}
+                      aria-current={actif ? "page" : undefined}
+                      className={`group relative flex w-full cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-left text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric/40 ${
                         actif
-                          ? ""
-                          : "text-gray-400 group-hover:translate-x-0.5 group-hover:text-electric"
+                          ? "bg-electric/10 font-semibold text-electric"
+                          : "text-gray-600 hover:bg-mineral hover:text-gray-900 active:bg-electric/10"
                       }`}
                     >
-                      {menu.icone}
-                    </span>
+                      {actif && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-electric"
+                        />
+                      )}
 
-                    {menu.libelle}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+                      <span
+                        className={`transition duration-150 ${
+                          actif
+                            ? ""
+                            : "text-gray-400 group-hover:translate-x-0.5 group-hover:text-electric"
+                        }`}
+                      >
+                        {menu.icone}
+                      </span>
+
+                      {menu.libelle}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+
+      {/* Déconnexion : toujours en bas du menu */}
+      <div className="mt-auto border-t border-gray-100 pt-3 mb-6">
+      <button
+  type="button"
+  onClick={onDeconnecter}
+  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-3xl bg-electric px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-[0.98]"
+>
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+    <path d="M16 17l5-5-5-5" />
+    <path d="M21 12H9" />
+  </svg>
+
+  Se déconnecter
+</button>
+      </div>
     </nav>
   );
 }

@@ -1,5 +1,8 @@
 
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+
+import logo from "../assets/logo.png";
 
 import EnTeteDashboard from "../components/dashboard/EnTeteDashboard";
 import MenuLateral, { type Menu } from "../components/dashboard/MenuLateral";
@@ -16,23 +19,45 @@ import { useAuth } from "../contexts/AuthContext";
 import { usePhotoProfil } from "../hooks/usePhotoProfil";
 
 export default function Dashboard() {
-  const { utilisateur } = useAuth();
+  const navigate = useNavigate();
+  const { utilisateur, deconnecter } = useAuth();
   const photo = usePhotoProfil();
 
   const [menuActif, setMenuActif] = useState<Menu>("vue-ensemble");
   const [profilOuvert, setProfilOuvert] = useState(false);
   const [menuMobileOuvert, setMenuMobileOuvert] = useState(false);
 
-  const ouvrirProfil = useCallback(() => setProfilOuvert(true), []);
-  const fermerProfil = useCallback(() => setProfilOuvert(false), []);
-  const ouvrirMenuMobile = useCallback(() => setMenuMobileOuvert(true), []);
-  const fermerMenuMobile = useCallback(() => setMenuMobileOuvert(false), []);
+  // Gestion du profil
+  const ouvrirProfil = useCallback(() => {
+    setProfilOuvert(true);
+  }, []);
 
+  const fermerProfil = useCallback(() => {
+    setProfilOuvert(false);
+  }, []);
+
+  // Gestion du menu mobile
+  const ouvrirMenuMobile = useCallback(() => {
+    setMenuMobileOuvert(true);
+  }, []);
+
+  const fermerMenuMobile = useCallback(() => {
+    setMenuMobileOuvert(false);
+  }, []);
+
+  // Déconnexion de l'utilisateur connecté
+  const quitterSession = useCallback(() => {
+    deconnecter();
+    navigate("/login", { replace: true });
+  }, [deconnecter, navigate]);
+
+  // Identification du rôle
   const role = utilisateur?.role.nom.trim().toLowerCase();
 
   const estAdministrateur = role === "administrateur";
   const estResponsable = role === "responsable";
 
+  // Vérification des autorisations selon le rôle
   const menuAutorise = useCallback(
     (menu: Menu): boolean => {
       if (menu === "demandes-a-traiter") {
@@ -93,15 +118,24 @@ export default function Dashboard() {
     };
   }, [menuMobileOuvert]);
 
-  function choisirMenu(menu: Menu) {
-    if (!menuAutorise(menu)) {
-      return;
-    }
+  // Sélection d'un menu
+  const choisirMenu = useCallback(
+    (menu: Menu) => {
+      if (!menuAutorise(menu)) {
+        return;
+      }
 
-    setMenuActif(menu);
-    setMenuMobileOuvert(false);
-    window.scrollTo({ top: 0 });
-  }
+      setMenuActif(menu);
+      setMenuMobileOuvert(false);
+      window.scrollTo({ top: 0 });
+    },
+    [menuAutorise],
+  );
+
+  // Ouvrir directement le formulaire Nouvelle demande
+  const ouvrirNouvelleDemande = useCallback(() => {
+    choisirMenu("nouvelle-demande");
+  }, [choisirMenu]);
 
   if (!utilisateur) {
     return null;
@@ -125,10 +159,12 @@ export default function Dashboard() {
         onOuvrirProfil={ouvrirProfil}
         onFermerProfil={fermerProfil}
         onOuvrirMenu={ouvrirMenuMobile}
+        onNouvelleDemande={ouvrirNouvelleDemande}
       />
 
       {/* Menu mobile */}
       <div className="md:hidden">
+        {/* Arrière-plan du menu mobile */}
         <div
           aria-hidden="true"
           onClick={fermerMenuMobile}
@@ -150,13 +186,16 @@ export default function Dashboard() {
               : "invisible -translate-x-full"
           }`}
         >
+          {/* En-tête du menu mobile */}
           <div className="mb-4 flex items-center justify-between px-2">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-electric text-lg font-semibold text-white">
-                T
-              </div>
+            <div className="flex items-center gap-1">
+            <img
+                src={logo}
+                alt="Trakeo"
+                className="h-15 w-15 object-contain"
+              />
 
-              <span className="text-lg font-semibold text-gray-900">
+              <span className="text-2xl font-bold text-gray-900">
                 Trakeo
               </span>
             </div>
@@ -171,11 +210,13 @@ export default function Dashboard() {
             </button>
           </div>
 
+          {/* Navigation mobile */}
           <div className="min-h-0 flex-1 overflow-y-auto">
             <MenuLateral
               menuActif={menuActif}
               onChoisir={choisirMenu}
               utilisateur={utilisateur}
+              onDeconnecter={quitterSession}
             />
           </div>
         </aside>
@@ -184,16 +225,17 @@ export default function Dashboard() {
       {/* Contenu principal */}
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-6 py-8 md:flex-row md:items-start">
         {/* Menu latéral desktop */}
-        <aside className="hidden rounded-2xl bg-white p-3 shadow-sm md:sticky md:top-24 md:block md:w-60 md:shrink-0">
+        <aside className="hidden h-[calc(100vh-7rem)] flex-col rounded-2xl bg-white p-3 shadow-sm md:sticky md:top-24 md:flex md:w-60 md:shrink-0">
           <MenuLateral
             menuActif={menuActif}
             onChoisir={choisirMenu}
             utilisateur={utilisateur}
+            onDeconnecter={quitterSession}
           />
         </aside>
 
         {/* Affichage du menu sélectionné */}
-        <section className="min-w-0 flex-1">
+        <section className="min-w-0 flex-1 ">
           {menuActif === "vue-ensemble" && (
             <VueEnsemble
               photo={photo}
