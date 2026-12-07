@@ -3,6 +3,8 @@ from fastapi import HTTPException, status
 from sqlalchemy import select, func, and_, or_
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
+
 from app.models.categorie import Categorie
 from app.models.demande import Demande, StatutDemande
 from app.models.etape import Etape
@@ -16,6 +18,7 @@ from app.models.notification import TypeNotification
 from app.services.notification_service import (
     creer_notifications_application,
 )
+from app.services.n8n_service import envoyer_notification_n8n
 
 from app.schemas.demande import (
     DemandeCreate,
@@ -140,6 +143,7 @@ def enrichir_demande(db: Session, demande: Demande) -> Demande:
     return demande
 
 
+
 def creer_demande(
     db: Session,
     donnees: DemandeCreate,
@@ -173,6 +177,9 @@ def creer_demande(
         etape_courante_id=None,
     )
 
+    responsable = None
+    demandeur = None
+
     try:
         db.add(demande)
         db.flush()
@@ -186,9 +193,10 @@ def creer_demande(
 
         db.add(historique)
 
-        # Notification du responsable de l'équipe du demandeur
+        # Récupération du demandeur
         demandeur = db.get(Utilisateur, demande.demandeur_id)
 
+        # Notification du responsable de l'équipe
         if demandeur is not None and demandeur.equipe_id is not None:
             equipe = db.get(Equipe, demandeur.equipe_id)
 
@@ -197,6 +205,12 @@ def creer_demande(
                 and equipe.responsable_id is not None
                 and equipe.responsable_id != demande.demandeur_id
             ):
+                responsable = db.get(
+                    Utilisateur,
+                    equipe.responsable_id
+                )
+
+                # Notification interne existante
                 creer_notifications_application(
                     db=db,
                     utilisateurs_ids=[equipe.responsable_id],
@@ -216,7 +230,30 @@ def creer_demande(
         db.rollback()
         raise
 
+    # Envoi de la notification automatique à n8n
+    # Cette partie intervient après l'enregistrement en base.
+    if (
+        responsable is not None
+        and responsable.actif
+        and responsable.email
+        and demandeur is not None
+    ):
+        envoyer_notification_n8n({
+            "destinataire": responsable.email,
+            "responsable_nom": (
+                f"{responsable.prenom} {responsable.nom}"
+            ),
+            "demandeur_nom": (
+                f"{demandeur.prenom} {demandeur.nom}"
+            ),
+            "demande_titre": demande.titre,
+            "demande_description": demande.description or "",
+            "categorie": getattr(categorie, "nom", ""),
+            "statut": demande.statut.value,
+        })
+
     return enrichir_demande(db, demande)
+
 
 
 def lister_demandes_utilisateur(
@@ -537,8 +574,44 @@ def affecter_workflow_demande(
         db.refresh(demande)
 
     except Exception:
-        db.rollback()
-        raise
+           db.rollback()
+           raise
+
+    # Notification e-mail du demandeur via n8n
+    if demandeur is not None and demandeur.actif and demandeur.email:
+          envoyer_notification_n8n(
+            {
+                "destinataire": demandeur.email,
+                "demandeur_nom": f"{demandeur.prenom} {demandeur.nom}",
+                "demande_titre": demande.titre,
+                "statut": demande.statut.value,
+                "decision": "APPROUVEE",
+                "workflow_nom": workflow.nom,
+                "information_decision": (
+                    f"Votre demande a été approuvée. "
+                    f"Le workflow « {workflow.nom} » a été affecté. "
+                    f"Priorité : {demande.priorite}."
+                ),
+            },
+            webhook_url=settings.N8N_WEBHOOK_DECISION_URL,
+        )
+    
+
+    # Notification e-mail du responsable de la première étape via n8n
+    if responsable is not None and responsable.actif and responsable.email:
+        envoyer_notification_n8n(
+            {
+                "destinataire": responsable.email,
+                "responsable_nom": f"{responsable.prenom} {responsable.nom}",
+                "demandeur_nom": f"{demandeur.prenom} {demandeur.nom}",
+                "demande_titre": demande.titre,
+                "statut": demande.statut.value,
+                "workflow_nom": workflow.nom,
+                "etape_nom": premiere_etape.nom,
+                "priorite": demande.priorite,
+            },
+            webhook_url=settings.N8N_WEBHOOK_ETAPE_URL,
+        )
 
     return enrichir_demande(db, demande)
 
@@ -593,13 +666,14 @@ def changer_statut_demande(
             detail="Utilisateur introuvable.",
         )
 
+    # Récupération du demandeur, quel que soit le rôle de l'acteur.
+    demandeur = db.get(Utilisateur, demande.demandeur_id)
+
     administrateur = est_administrateur(db, utilisateur_id)
 
     # Le responsable conserve la vérification de son équipe.
     # L'administrateur peut refuser une demande de n'importe quelle équipe.
     if not administrateur:
-
-        demandeur = db.get(Utilisateur, demande.demandeur_id)
 
         if demandeur is None or demandeur.equipe_id is None:
             raise HTTPException(
@@ -636,7 +710,7 @@ def changer_statut_demande(
     try:
         db.add(historique)
 
-        # Notification du demandeur
+        # Notification interne du demandeur.
         creer_notifications_application(
             db=db,
             utilisateurs_ids=[demande.demandeur_id],
@@ -656,7 +730,26 @@ def changer_statut_demande(
         db.rollback()
         raise
 
+    # Notification e-mail du demandeur via n8n.
+    if demandeur is not None and demandeur.actif and demandeur.email:
+        envoyer_notification_n8n(
+            {
+                "destinataire": demandeur.email,
+                "demandeur_nom": f"{demandeur.prenom} {demandeur.nom}",
+                "demande_titre": demande.titre,
+                "statut": demande.statut.value,
+                "decision": "REFUSEE",
+                "workflow_nom": "",
+                "information_decision": (
+                    f"Votre demande a été refusée. "
+                    f"Motif : {commentaire_historique}"
+                ),
+            },
+            webhook_url=settings.N8N_WEBHOOK_DECISION_URL,
+        )
+
     return enrichir_demande(db, demande)
+
 
 
 def demarrer_traitement_demande(
@@ -974,6 +1067,68 @@ def terminer_etape_demande(
     except Exception:
         db.rollback()
         raise
+
+    # Notification e-mail du responsable de l'étape suivante via n8n
+    if etape_suivante is not None:
+
+        demandeur = db.get(Utilisateur, demande.demandeur_id)
+        workflow = db.get(Workflow, demande.workflow_id)
+
+        if (
+            responsable_suivant is not None
+            and responsable_suivant.actif
+            and responsable_suivant.email
+            and demandeur is not None
+            and workflow is not None
+        ):
+            envoyer_notification_n8n(
+                {
+                    "destinataire": responsable_suivant.email,
+                    "responsable_nom": (
+                        f"{responsable_suivant.prenom} "
+                        f"{responsable_suivant.nom}"
+                    ),
+                    "demandeur_nom": (
+                        f"{demandeur.prenom} {demandeur.nom}"
+                    ),
+                    "demande_titre": demande.titre,
+                    "statut": demande.statut.value,
+                    "workflow_nom": workflow.nom,
+                    "etape_nom": etape_suivante.nom,
+                    "priorite": demande.priorite,
+                },
+                webhook_url=settings.N8N_WEBHOOK_ETAPE_URL,
+            )
+
+        # Notification e-mail du demandeur lorsque la demande est clôturée
+    if etape_suivante is None:
+
+        demandeur = db.get(Utilisateur, demande.demandeur_id)
+        workflow = db.get(Workflow, demande.workflow_id)
+
+        if (
+            demandeur is not None
+            and demandeur.actif
+            and demandeur.email
+            and workflow is not None
+        ):
+            envoyer_notification_n8n(
+                {
+                    "destinataire": demandeur.email,
+                    "demandeur_nom": (
+                        f"{demandeur.prenom} {demandeur.nom}"
+                    ),
+                    "demande_titre": demande.titre,
+                    "statut": demande.statut.value,
+                    "decision": "CLOTUREE",
+                    "workflow_nom": workflow.nom,
+                    "information_decision": (
+                        f"Votre demande « {demande.titre} » "
+                        "a été entièrement traitée et clôturée."
+                    ),
+                },
+                webhook_url=settings.N8N_WEBHOOK_DECISION_URL,
+            )
 
     return enrichir_demande(db, demande)
 

@@ -20,6 +20,14 @@ class Settings(BaseSettings):
     BREVO_SENDER_EMAIL: str
     BREVO_SENDER_NAME: str = "Trakeo"
 
+
+    # Notifications automatiques avec n8n
+    N8N_WEBHOOK_URL: str
+    N8N_WEBHOOK_DECISION_URL: str
+    N8N_WEBHOOK_ETAPE_URL: str
+
+
+
     # Adresse de la future page React d'activation
     FRONTEND_URL: str = "http://localhost:5173"
 
