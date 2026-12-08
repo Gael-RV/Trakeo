@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 
 // Vidéo placée dans le dossier public : Frontend/public/guide.mp4
-const VIDEO = "/giude.mp4";
-const AFFICHE = "/guide-affiche.jpg";
+const VIDEO = "/guide.mp4";
+const AFFICHE = "/guide-affiche.png";
 
 export default function Guide() {
   const videoRef = useRef<HTMLVideoElement>(null);
